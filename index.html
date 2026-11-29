@@ -50,7 +50,10 @@ main{max-width:1240px;margin:0 auto;padding:14px max(12px,env(safe-area-inset-le
 .probbox .lbl{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--mute)}
 .split{height:14px;border-radius:999px;overflow:hidden;display:flex;border:1px solid var(--line)}
 .split .u{background:var(--up);transition:width .4s}.split .d{background:var(--down);flex:1}
-.stale .probbox,.stale .split{opacity:.35;filter:grayscale(.8)}
+.verdict{border-radius:12px;padding:12px 14px;margin-bottom:10px;border:1px solid var(--line);background:var(--panel2)}
+.verdict .vcall{font-size:26px;font-weight:800;letter-spacing:.5px}
+.verdict.vu{border-color:#1fc77e;background:#0d2a1e}.verdict.vd{border-color:#ff5470;background:#2c111a}.verdict.vs{border-color:#5d6880}
+.stale .verdict,.stale .probbox,.stale .split{opacity:.35;filter:grayscale(.8)}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
 th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 th:first-child,td:first-child{text-align:left}
@@ -58,7 +61,8 @@ th{color:var(--mute);font-weight:600;font-size:11px;text-transform:uppercase;let
 .tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 .tag{display:inline-block;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:600}
 .tag.y{background:#0f3a28;color:#6ff0b4}.tag.n{background:#3d1520;color:#ff9fb1}.tag.p{background:#222b3d;color:var(--mute)}
-canvas{width:100%;height:240px;display:block}
+canvas{width:100%;height:300px;display:block}
+@media (max-width:600px){canvas{height:260px}}
 button,input,select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
 button{cursor:pointer}button:hover{border-color:var(--info)}
 input{width:100%}
@@ -100,6 +104,7 @@ footer{grid-column:span 12;color:var(--dim);font-size:11.5px;text-align:center;p
   <!-- PREDICTION -->
   <section class="card c7" id="predCard">
     <h2>Settlement prediction <span class="small" id="predModel">—</span></h2>
+    <div id="verdict" class="verdict"><div class="vcall">—</div><div class="vsub small">Waiting for data…</div></div>
     <div class="probwrap">
       <div class="probbox upb"><div class="lbl">UP · YES</div><div class="big up mono" id="pUp">—</div></div>
       <div class="probbox downb"><div class="lbl">DOWN · NO</div><div class="big down mono" id="pDown">—</div></div>
@@ -118,8 +123,8 @@ footer{grid-column:span 12;color:var(--dim);font-size:11.5px;text-align:center;p
 
   <!-- CHART -->
   <section class="card c8">
-    <h2>This window: BRTI proxy vs target <span class="small mute" id="chartLegend"></span></h2>
-    <canvas id="chart" width="900" height="240"></canvas>
+    <h2>Live window: BTC candles &amp; volume vs target <span class="small mute" id="chartLegend"></span></h2>
+    <canvas id="chart" width="900" height="300"></canvas>
   </section>
 
   <!-- ENGINE -->
@@ -289,7 +294,7 @@ function marketTimes(m) {
    STATE
    ===================================================================== */
 const S = {
-  settings: { proxy: '' },
+  settings: { proxy: 'https://kalshi-proxy.elijah-elamin05.workers.dev/?url={url}' },
   feeds: {
     coinbase: { name: 'Coinbase (WS)', price: null, ts: 0, status: 'connecting', err: '' },
     bitstamp: { name: 'Bitstamp (WS)', price: null, ts: 0, status: 'connecting', err: '', off: 0, offN: 0 },
@@ -300,6 +305,7 @@ const S = {
   kalshiRoute: null,
   market: null,          // {ticker, title, open, close, strike, strikeSrc, yesBid, yesAsk, rules, strikeType, raw, fetchedAt, derived}
   settled: [],           // recent settled markets (normalized), newest first
+  chartCandles: [],
   candles: [],           // live: last ~300 1-min candles ascending [{t,o,h,l,c}]
   secBuf: [],            // per-second BRTI-proxy samples [{s, p}]
   model: { kind: 'diffusion', w: null, offset: 0, est: 'close', calibrated: false, note: 'uncalibrated (backtest not run yet)' },
@@ -327,9 +333,10 @@ function saveLog() {
 /* =====================================================================
    KALSHI ACCESS (direct → your proxy → public relays)
    ===================================================================== */
+const DEFAULT_PROXY = 'https://kalshi-proxy.elijah-elamin05.workers.dev/?url={url}';
 const ROUTES = [
-  { name: 'direct', wrap: u => u },
   { name: 'your proxy', wrap: u => S.settings.proxy ? S.settings.proxy.replace('{url}', encodeURIComponent(u)) : null },
+  { name: 'built-in proxy', wrap: u => DEFAULT_PROXY.replace('{url}', encodeURIComponent(u)) },
   { name: 'cors.lol relay', wrap: u => 'https://api.cors.lol/?url=' + encodeURIComponent(u) },
   { name: 'allorigins relay', wrap: u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u) },
   { name: 'codetabs relay', wrap: u => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u) },
@@ -456,8 +463,10 @@ async function refreshLiveCandles() {
     const arr = await fetchJSON(`${CFG.coinbaseRest}/products/BTC-USD/candles?granularity=60`, 9000);
     if (!Array.isArray(arr) || !arr.length) throw new Error('empty');
     const nowSec = Math.floor(nowMs() / 1000);
-    // keep only COMPLETE candles (start + 60s <= now) to avoid partial-minute leakage
-    S.candles = arr.map(r => ({ t: r[0], l: r[1], h: r[2], o: r[3], c: r[4] })).filter(c => c.t + 60 <= nowSec).sort((a, b) => a.t - b.t);
+    const all = arr.map(r => ({ t: r[0], l: r[1], h: r[2], o: r[3], c: r[4], v: r[5] })).sort((a, b) => a.t - b.t);
+    S.chartCandles = all;  // includes the in-progress minute — display only
+    // the model only ever sees COMPLETE candles (start + 60s <= now) to avoid partial-minute leakage
+    S.candles = all.filter(c => c.t + 60 <= nowSec);
     const f = S.feeds.candles; f.ts = nowMs(); f.status = 'ok'; f.err = '';
   } catch (e) { const f = S.feeds.candles; f.status = 'bad'; f.err = e.message; }
 }
@@ -628,6 +637,9 @@ async function runBacktest() {
       const rr = teR.filter(r => r.mins === mm); const yy = rr.map(r => r.y); const o = { mins: mm };
       for (const k of kinds) o[k] = scores(rr.map(r => pr(k, r.f)), yy); return o;
     });
+    const TH = [0.5, 0.6, 0.7, 0.8, 0.9, 0.95];
+    const tiersFor = k => TH.map(th => { const sel = teR.filter(r => { const q = pr(k, r.f); return Math.max(q, 1 - q) >= th; });
+      const hit = sel.filter(r => (pr(k, r.f) >= 0.5) === (r.y === 1)).length; return { th, n: sel.length, hit: sel.length ? hit / sel.length : null }; });
     // Pick the lowest out-of-sample log loss; a fitted model must beat the parameter-free diffusion by a margin
     let best = 'diffusion';
     for (const k of ['zscaled', 'calibrated']) if (res[k].logloss < res[best].logloss - 0.002) best = k;
@@ -636,7 +648,7 @@ async function runBacktest() {
     const wAll = best === 'diffusion' ? null : fitLogistic(all.map(r => DESIGNS[best](r.f)), all.map(r => r.y));
     S.model = { kind: best, w: wAll, offset, est, calibrated: true,
       note: `${MODEL_NAMES[best]} (best out-of-sample log loss)` };
-    S.backtest = { n, nTrain, nTest: test.length, samplesTrain: trR.length, samplesTest: teR.length, res, byCp, est, estErr, offset, proxyMAE, w: W, best,
+    S.backtest = { tiers: tiersFor(best), n, nTrain, nTest: test.length, samplesTrain: trR.length, samplesTest: teR.length, res, byCp, est, estErr, offset, proxyMAE, w: W, best,
       from: mkts[0].close, to: mkts[n - 1].close, upRate: mkts.filter(m => m.result === 'yes').length / n, testFrom: test[0].close };
     renderBacktest();
   } catch (e) {
@@ -812,6 +824,7 @@ function renderLive() {
   if (p && p.ready) {
     card.classList.toggle('stale', p.stale);
     $('pUp').textContent = fmtPct(p.p); $('pDown').textContent = fmtPct(1 - p.p);
+    renderVerdict(p);
     $('splitU').style.width = (p.p * 100).toFixed(1) + '%';
     $('predModel').innerHTML = `<span class="tag p">${MODEL_NAMES[S.model.kind]}${S.model.calibrated ? '' : ' · uncalibrated'}</span>`;
     $('spot').textContent = fmtUsd(p.sp.price);
@@ -825,10 +838,22 @@ function renderLive() {
   } else {
     card.classList.add('stale');
     $('pUp').textContent = '—'; $('pDown').textContent = '—';
+    $('verdict').className = 'verdict'; $('verdict').innerHTML = '<div class="vcall">—</div><div class="vsub small">Waiting for data…</div>';
     $('predNote').innerHTML = `<span class="warnc">Waiting: ${esc((p && p.issues || ['loading']).join(', '))}.</span>`;
     $('fresh').textContent = '—';
   }
   renderEngine(); renderChart(); renderFeeds();
+}
+function renderVerdict(p) {
+  const conf = Math.max(p.p, 1 - p.p), side = p.p >= 0.5 ? 'UP' : 'DOWN';
+  const tiers = S.backtest && S.backtest.tiers;
+  const tier = tiers ? [...tiers].reverse().find(t => conf >= t.th && t.n >= 20) : null;
+  const label = conf >= 0.9 ? 'Strong' : conf >= 0.6 ? 'Lean' : 'Toss-up';
+  const el = $('verdict');
+  el.className = 'verdict ' + (conf < 0.6 ? 'vs' : side === 'UP' ? 'vu' : 'vd');
+  const hist = tier ? `When the model was at least ${(tier.th * 100).toFixed(0)}% sure, it won ${fmtPct(tier.hit)} of ${tier.n} past calls.` : 'Historical hit rate appears once the backtest finishes.';
+  el.innerHTML = `<div class="vcall ${conf < 0.6 ? 'mute' : side === 'UP' ? 'up' : 'down'}">${label}: ${side} · ${fmtPct(conf)}</div>
+    <div class="vsub small mute">${conf < 0.6 ? 'Too close to call. Historically these windows are near coin flips. ' : ''}${hist} No setting is ever 100%.</div>`;
 }
 function renderEngine() {
   const p = S.pred, M = S.model;
@@ -851,26 +876,51 @@ function renderChart() {
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const os = m.open / 1000, cs = m.close / 1000;
-  let pts = S.secBuf.filter(x => x.s >= os - 60).map(x => [x.s, x.p]);
-  const firstS = pts.length ? pts[0][0] : Infinity;
-  const pre = S.candles.filter(c => c.t + 60 >= os - 60 && c.t + 60 < firstS).map(c => [c.t + 60, c.c + S.model.offset]);
-  pts = pre.concat(pts);
-  if (pts.length < 2) { g.fillStyle = '#8c97ad'; g.font = '12px sans-serif'; g.fillText('Collecting price data…', 12, 20); return; }
-  const ys = pts.map(p => p[1]); if (m.strike) ys.push(m.strike);
-  let lo = Math.min(...ys), hi = Math.max(...ys); const pad = Math.max((hi - lo) * 0.15, 5); lo -= pad; hi += pad;
-  const L = 8, R = 70, T = 8, B = 20;
-  const X = s => L + (s - (os - 60)) / (cs - os + 60) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-  g.fillStyle = 'rgba(245,177,61,.08)'; g.fillRect(X(cs - 60), T, X(cs) - X(cs - 60), H - T - B);
-  g.fillStyle = 'rgba(78,161,255,.06)'; g.fillRect(X(os - 60), T, X(os) - X(os - 60), H - T - B);
+  const os = m.open / 1000, cs = m.close / 1000, from = os - 300, nowS = nowMs() / 1000;
+  const off = S.model.offset;
+  // 1-min candles for this window (+5 min of context); patch the forming minute with live ticks
+  const map = new Map(S.chartCandles.filter(c => c.t >= from && c.t < cs).map(c => [c.t, { ...c }]));
+  const sp = brtiProxy();
+  if (sp && nowS < cs) {
+    const t0 = Math.floor(nowS / 60) * 60, px = sp.price - off;
+    const c = map.get(t0) || { t: t0, o: px, h: px, l: px, c: px, v: 0 };
+    c.c = px; c.h = Math.max(c.h, px); c.l = Math.min(c.l, px); map.set(t0, c);
+  }
+  const cds = [...map.values()].sort((a, b) => a.t - b.t);
+  if (!cds.length) { g.fillStyle = '#8c97ad'; g.font = '12px sans-serif'; g.fillText('Collecting candle data…', 12, 20); return; }
+  const ys = cds.flatMap(c => [c.h + off, c.l + off]); if (m.strike) ys.push(m.strike);
+  let lo = Math.min(...ys), hi = Math.max(...ys); const pad = Math.max((hi - lo) * 0.08, 4); lo -= pad; hi += pad;
+  const L = 6, R = 64, T = 8, B = 18, volH = Math.round((H - T - B) * 0.24), priceB = H - B - volH - 6;
+  const slots = (cs - from) / 60, slotW = (W - L - R) / slots;
+  const X = t => L + (t - from) / 60 * slotW, Y = v => T + (hi - v) / (hi - lo) * (priceB - T);
+  // shading: opening minute (strike) and settlement minute
+  g.fillStyle = 'rgba(78,161,255,.07)'; g.fillRect(X(os - 60), T, slotW, H - T - B);
+  g.fillStyle = 'rgba(245,177,61,.09)'; g.fillRect(X(cs - 60), T, slotW, H - T - B);
+  // grid + price axis
   g.strokeStyle = '#232c40'; g.lineWidth = 1; g.fillStyle = '#5d6880'; g.font = '10px ui-monospace,monospace';
   for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v); g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke(); g.fillText(v.toFixed(0), W - R + 4, y + 3); }
-  for (let k = 0; k <= 15; k += 5) { const x = X(os + k * 60); g.fillText(fmtTime((os + k * 60) * 1000), Math.min(x, W - R - 40), H - 5); }
+  for (let k = -5; k <= 15; k += 5) { const x = X(os + k * 60); g.fillText(fmtTime((os + k * 60) * 1000), Math.min(Math.max(x - 18, L), W - R - 44), H - 4); }
+  // volume bars
+  const vmax = Math.max(...cds.map(c => c.v || 0), 1e-9);
+  const bw = Math.max(2, slotW * 0.7);
+  for (const c of cds) {
+    const up = c.c >= c.o, x = X(c.t) + (slotW - bw) / 2, h = (c.v || 0) / vmax * volH;
+    g.fillStyle = up ? 'rgba(31,199,126,.45)' : 'rgba(255,84,112,.45)'; g.fillRect(x, H - B - h, bw, h);
+  }
+  g.fillStyle = '#5d6880'; g.fillText('vol ' + vmax.toFixed(1), W - R + 4, H - B - volH + 8);
+  // candles
+  for (const c of cds) {
+    const up = c.c >= c.o, col = up ? '#1fc77e' : '#ff5470', cx = X(c.t) + slotW / 2;
+    g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(cx, Y(c.h + off)); g.lineTo(cx, Y(c.l + off)); g.stroke();
+    const y1 = Y(Math.max(c.o, c.c) + off), y2 = Y(Math.min(c.o, c.c) + off);
+    g.fillRect(cx - bw / 2, y1, bw, Math.max(1, y2 - y1));
+  }
+  // target line
   if (m.strike) { g.strokeStyle = '#f5b13d'; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(L, Y(m.strike)); g.lineTo(W - R, Y(m.strike)); g.stroke(); g.setLineDash([]); g.fillStyle = '#f5b13d'; g.fillText('target', W - R + 4, Y(m.strike) - 4); }
-  const last = pts[pts.length - 1][1];
-  g.strokeStyle = m.strike && last >= m.strike ? '#1fc77e' : '#ff5470'; g.lineWidth = 1.6; g.beginPath();
-  pts.forEach(([s, v], i) => i ? g.lineTo(X(s), Y(v)) : g.moveTo(X(s), Y(v))); g.stroke();
-  $('chartLegend').textContent = 'shaded: opening & settlement minutes';
+  // live price marker
+  if (sp) { const y = Y(sp.price); g.fillStyle = '#e6ebf5'; g.fillRect(W - R + 1, y - 7, R - 2, 14); g.fillStyle = '#0b0f17'; g.fillText(sp.price.toFixed(0), W - R + 4, y + 3); }
+  $('chartLegend').textContent = 'blue: strike min · amber: settle min';
 }
 function renderFeeds() {
   const t = nowMs();
@@ -949,10 +999,10 @@ function boot() {
   (async () => { await refreshSettledQuick(); await refreshMarket(); runBacktest(); })();
   setInterval(tick, 1000);
   setInterval(() => { if (S.online) refreshMarket(); }, CFG.marketPollMs);
-  setInterval(refreshLiveCandles, 60000);
+  setInterval(refreshLiveCandles, 15000);
   setInterval(resolveLog, 30000);
   setInterval(refreshSettledQuick, 5 * 60000);
-  $('buildInfo').textContent = 'Engine v1.0';
+  $('buildInfo').textContent = 'Engine v1.1';
 }
 window.KB = { S, CFG, Phi, settleDist, ewmaVol, makeFeatures, predictProb, fitLogistic, scores, tickerCloseMs, tickerForClose, marketTimes, computePrediction };
 boot();
