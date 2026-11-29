@@ -78,6 +78,10 @@ a{color:var(--blue)}
       <div class="stat"><span>Target price</span><b id="target">—</b></div>
       <div class="stat"><span>BTC now</span><b id="btc">—</b></div>
     </div>
+    <div class="grid2">
+      <div class="stat"><span>Kalshi Up</span><b id="kUp" class="win">—</b></div>
+      <div class="stat"><span>Kalshi Down</span><b id="kDn" class="loss">—</b></div>
+    </div>
     <div class="sub" id="plan"></div>
   </section>
 
@@ -244,6 +248,12 @@ async function loadCurrent() {
 }
 async function loadRounds() { try { S.rounds = await getJ('/rounds?limit=40'); renderRounds(); } catch (e) { $('rounds').innerHTML = `<li><span class="d">Could not load rounds: ${esc(e.message)}</span></li>`; } }
 async function loadBTC() { try { const j = await (await fetch(CB + '/products/BTC-USD/ticker', { cache: 'no-store' })).json(); S.btc = +j.price; S.btcTs = Date.now(); renderPrediction(); } catch {} }
+async function loadOdds() {
+  const t = S.cur && S.cur.ticker; if (!t || document.hidden) return;
+  try { const u = 'https://api.elections.kalshi.com/trade-api/v2/markets/' + t;
+    const j = await (await fetch(BOT + '/?url=' + encodeURIComponent(u), { cache: 'no-store' })).json(); const m = j && j.market;
+    if (m && m.ticker === t) { S.odds = { t, ya: +m.yes_ask_dollars, na: +m.no_ask_dollars, ts: Date.now() }; renderPrediction(); } } catch {}
+}
 async function loadCandles() {
   try { const a = await (await fetch(CB + '/products/BTC-USD/candles?granularity=60', { cache: 'no-store' })).json(); if (Array.isArray(a)) { S.candles = a.slice(0, 45).reverse(); drawChart(); } } catch {}
 }
@@ -262,6 +272,8 @@ function renderPrediction() {
   const strike = (r && r.strike) || (v && v.K) || (sp && sp.strike);
   $('target').textContent = strike ? usd(strike) : '—';
   $('btc').textContent = S.btc ? usd(S.btc) : '—';
+  { const o = S.odds && S.cur && S.odds.t === S.cur.ticker && Date.now() - S.odds.ts < 15000 ? S.odds : null, ya = o ? o.ya : v && v.ya, na = o ? o.na : v && v.na, f = x => (x > 0 && x < 1) ? `${Math.round(x * 100)}% · ${Math.round(x * 100)}¢ · ~${(1 / x).toFixed(2)}x` : '—';
+    $('kUp').textContent = f(ya); $('kDn').textContent = f(na); }
   if (strike && S.btc) { const d = S.btc - strike; $('btc').innerHTML = `${usd(S.btc)} <span class="${d >= 0 ? 'win' : 'loss'}" style="font-size:14px">${d >= 0 ? '+' : '−'}${usd(Math.abs(d), 0).slice(1)}</span>`; }
   const set = c && c.settings, th = set ? set.lockTh : 0.7, late = set ? set.latestLock : 5;
   if (r && r.pick) {
@@ -508,6 +520,7 @@ function boot() {
   setInterval(renderTimer, 1000); renderTimer();
   setInterval(() => { loadCurrent(); if (document.querySelector('details.adv').open) { renderTech(); renderKalshi(); } }, 5000);
   setInterval(loadBTC, 3000);
+  setInterval(loadOdds, 2000);
   setInterval(() => { loadCandles(); }, 15000);
   setInterval(loadRounds, 30000);
   setInterval(() => ctlRefresh(true), 30000);
