@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f17">
+<title>BTC 15-Minute Settlement Engine · Kalshi KXBTC15M</title>
+<meta name="description" content="Live Kalshi BTC 15-minute (KXBTC15M) market tracker with a browser-based, backtested settlement probability engine.">
+<style>
+:root{
+  --bg:#0b0f17;--panel:#121826;--panel2:#171f30;--line:#232c40;--text:#e6ebf5;--mute:#8c97ad;--dim:#5d6880;
+  --up:#1fc77e;--down:#ff5470;--warn:#f5b13d;--info:#4ea1ff;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--info)}
+header{position:sticky;top:0;z-index:10;background:rgba(11,15,23,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.brand{font-weight:700;letter-spacing:.2px}
+.brand small{color:var(--mute);font-weight:500;margin-left:6px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mute);display:flex;align-items:center;gap:5px;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.ok .dot{background:var(--up)} .warn .dot{background:var(--warn)} .bad .dot{background:var(--down)}
+main{max-width:1240px;margin:0 auto;padding:14px max(12px,env(safe-area-inset-left)) 40px;display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.card h2{margin:0 0 10px;font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:var(--mute);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media (max-width:980px){.c4,.c5,.c6,.c7,.c8{grid-column:span 12}}
+#banners{grid-column:span 12;display:flex;flex-direction:column;gap:6px}
+.banner{border-radius:10px;padding:9px 12px;font-size:13px;border:1px solid}
+.banner.warn{background:#2a2112;border-color:#5a4316;color:#f8d79a}
+.banner.bad{background:#2a1218;border-color:#5c1f2c;color:#ffb3c0}
+.banner.info{background:#0f1c2e;border-color:#1e3a5f;color:#b9d8ff}
+.big{font-size:44px;font-weight:750;letter-spacing:-1px;font-variant-numeric:tabular-nums;line-height:1}
+.mid{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.mute{color:var(--mute)} .dim{color:var(--dim)} .up{color:var(--up)} .down{color:var(--down)} .warnc{color:var(--warn)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line)}
+.row:last-child{border-bottom:0}
+.row span:first-child{color:var(--mute)}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.kv>div{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.kv label{display:block;font-size:11px;color:var(--mute);margin-bottom:2px}
+.kv b{font-size:16px;font-variant-numeric:tabular-nums;word-break:break-word}
+.bar{height:8px;background:var(--panel2);border-radius:999px;overflow:hidden;border:1px solid var(--line)}
+.bar>i{display:block;height:100%;background:var(--info);width:0;transition:width .4s}
+.probwrap{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 12px}
+.probbox{border-radius:12px;padding:14px;border:1px solid var(--line);background:var(--panel2);text-align:center}
+.probbox.upb{border-color:#1b5b40}.probbox.downb{border-color:#5d2232}
+.probbox .lbl{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--mute)}
+.split{height:14px;border-radius:999px;overflow:hidden;display:flex;border:1px solid var(--line)}
+.split .u{background:var(--up);transition:width .4s}.split .d{background:var(--down);flex:1}
+.stale .probbox,.stale .split{opacity:.35;filter:grayscale(.8)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tag{display:inline-block;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:600}
+.tag.y{background:#0f3a28;color:#6ff0b4}.tag.n{background:#3d1520;color:#ff9fb1}.tag.p{background:#222b3d;color:var(--mute)}
+canvas{width:100%;height:240px;display:block}
+button,input,select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button:hover{border-color:var(--info)}
+input{width:100%}
+details{margin-top:8px}summary{cursor:pointer;color:var(--mute)}
+pre{background:#0a0e15;border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font-size:11.5px;white-space:pre}
+.checks{list-style:none;padding:0;margin:8px 0 0;font-size:12.5px}
+.checks li{padding:3px 0}
+.small{font-size:12px}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+footer{grid-column:span 12;color:var(--dim);font-size:11.5px;text-align:center;padding-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">BTC 15-Minute Settlement Engine<small>Kalshi KXBTC15M</small></div>
+  <div class="pills" id="pills"></div>
+</header>
+
+<main>
+  <div id="banners"></div>
+
+  <!-- MARKET -->
+  <section class="card c5" id="marketCard">
+    <h2>Active market <span class="mono small" id="mkTicker">—</span></h2>
+    <div class="mute small" id="mkTitle">Locating the active Kalshi market…</div>
+    <div style="margin:12px 0 6px" class="flex"><div class="big mono" id="countdown">--:--</div><div class="mute small">until settlement window closes</div></div>
+    <div class="bar"><i id="progress"></i></div>
+    <div style="margin-top:10px">
+      <div class="row"><span>Window (your time)</span><b class="mono" id="mkWindow">—</b></div>
+      <div class="row"><span>Target (strike)</span><b class="mono" id="mkStrike">—</b></div>
+      <div class="row"><span>Strike source</span><span id="mkStrikeSrc" class="small">—</span></div>
+      <div class="row"><span>Kalshi YES bid / ask</span><b class="mono" id="mkBidAsk">—</b></div>
+      <div class="row"><span>Market-implied P(UP)</span><b class="mono" id="mkImplied">—</b></div>
+    </div>
+    <ul class="checks" id="mkChecks"></ul>
+    <details><summary>Settlement rules (verbatim from Kalshi)</summary><p class="small mute" id="mkRules">—</p></details>
+  </section>
+
+  <!-- PREDICTION -->
+  <section class="card c7" id="predCard">
+    <h2>Settlement prediction <span class="small" id="predModel">—</span></h2>
+    <div class="probwrap">
+      <div class="probbox upb"><div class="lbl">UP · YES</div><div class="big up mono" id="pUp">—</div></div>
+      <div class="probbox downb"><div class="lbl">DOWN · NO</div><div class="big down mono" id="pDown">—</div></div>
+    </div>
+    <div class="split"><div class="u" id="splitU" style="width:50%"></div><div class="d"></div></div>
+    <div class="kv" style="margin-top:12px">
+      <div><label>BRTI proxy (live)</label><b class="mono" id="spot">—</b></div>
+      <div><label>Distance to target</label><b class="mono" id="dist">—</b></div>
+      <div><label>Expected σ of settlement avg</label><b class="mono" id="expMove">—</b></div>
+      <div><label>Model − market (edge)</label><b class="mono" id="edge">—</b></div>
+      <div><label>Final-minute avg (observed)</label><b class="mono" id="partAvg">—</b></div>
+      <div><label>Data freshness</label><b id="fresh">—</b></div>
+    </div>
+    <p class="small dim" style="margin:10px 0 0" id="predNote">Probabilities are computed only from data timestamped at or before now.</p>
+  </section>
+
+  <!-- CHART -->
+  <section class="card c8">
+    <h2>This window: BRTI proxy vs target <span class="small mute" id="chartLegend"></span></h2>
+    <canvas id="chart" width="900" height="240"></canvas>
+  </section>
+
+  <!-- ENGINE -->
+  <section class="card c4">
+    <h2>Engine internals</h2>
+    <div id="engine" class="small"></div>
+  </section>
+
+  <!-- BACKTEST -->
+  <section class="card c6">
+    <h2>Out-of-sample backtest on settled Kalshi markets <button class="small" id="btRerun">Re-run</button></h2>
+    <div id="btStatus" class="small mute">Waiting for data…</div>
+    <div class="tablewrap" id="btTable"></div>
+    <div class="tablewrap" id="btByCp" style="margin-top:10px"></div>
+    <div id="btProxy" class="small mute" style="margin-top:8px"></div>
+  </section>
+
+  <!-- LIVE TRACK RECORD -->
+  <section class="card c6">
+    <h2>Live track record (this browser) <span class="flex"><button class="small" id="exportBtn">Export CSV</button><button class="small" id="clearBtn">Clear</button></span></h2>
+    <div id="trStatus" class="small mute"></div>
+    <div class="tablewrap" id="trTable"></div>
+    <div class="tablewrap" id="calTable" style="margin-top:10px"></div>
+  </section>
+
+  <!-- RECENT PREDICTIONS -->
+  <section class="card c6">
+    <h2>Recent logged predictions</h2>
+    <div class="tablewrap" id="histTable"></div>
+  </section>
+
+  <!-- RECENT SETTLEMENTS -->
+  <section class="card c6">
+    <h2>Recent Kalshi settlements</h2>
+    <div class="tablewrap" id="settleTable"><span class="small mute">Loading…</span></div>
+  </section>
+
+  <!-- FEEDS + SETTINGS -->
+  <section class="card c6">
+    <h2>Data feeds</h2>
+    <div class="tablewrap" id="feedTable"></div>
+    <p class="small mute" id="kalshiRoute"></p>
+  </section>
+
+  <section class="card c6">
+    <h2>Settings &amp; capabilities</h2>
+    <label class="small mute" for="proxyIn">Your own Kalshi CORS proxy (recommended). Use <span class="mono">{url}</span> where the encoded Kalshi URL goes.</label>
+    <div class="flex" style="margin:6px 0 4px"><input id="proxyIn" placeholder="https://your-worker.your-name.workers.dev/?url={url}"><button id="proxySave">Save</button></div>
+    <details><summary>Free 2-minute Cloudflare Worker proxy (why it's needed)</summary>
+      <p class="small mute">Kalshi's public API only sends CORS headers to kalshi.com, so a page on GitHub Pages cannot read it directly. This file falls back to public CORS relays, which are rate-limited and sometimes down. A personal Worker removes that dependency.</p>
+<pre>export default {
+  async fetch(req) {
+    const u = new URL(req.url).searchParams.get('url') || '';
+    if (!u.startsWith('https://api.elections.kalshi.com/trade-api/v2/'))
+      return new Response('forbidden', { status: 403 });
+    const r = await fetch(u, { headers: { accept: 'application/json' } });
+    return new Response(r.body, { status: r.status, headers: {
+      'content-type': 'application/json',
+      'access-control-allow-origin': '*',
+      'cache-control': 'no-store' } });
+  }
+};</pre>
+    </details>
+    <details open><summary>What runs here, and what doesn't</summary>
+      <ul class="small mute">
+        <li><b>Runs in your browser:</b> live market discovery, settlement-rule checks, a multi-exchange BRTI proxy, a closed-form model of the 60-second settlement average, a logistic calibration layer fitted on recent real Kalshi outcomes, walk-forward out-of-sample evaluation, and a persistent live track record.</li>
+        <li><b>Not available in a static file:</b> CF Benchmarks' licensed real-time BRTI feed (settlement uses it; this page approximates it from Coinbase, Kraken and Bitstamp and corrects the bias against Kalshi's published settlement values), Kalshi's authenticated WebSocket order book, server-side storage, long-horizon model training, and order execution.</li>
+        <li>No prediction or statistic is shown until it's computed from real data. Nothing here is financial advice.</li>
+      </ul>
+    </details>
+  </section>
+
+  <footer>Data: Kalshi Trade API v2 · Coinbase Exchange · Kraken · Bitstamp. Times shown in your browser's timezone. <span id="buildInfo"></span></footer>
+</main>
+
+<script>
+'use strict';
+/* =====================================================================
+   CONFIG
+   ===================================================================== */
+const CFG = {
+  series: 'KXBTC15M',
+  kalshi: 'https://api.elections.kalshi.com/trade-api/v2',
+  coinbaseRest: 'https://api.exchange.coinbase.com',
+  windowSec: 900,
+  settleAvgSec: 60,
+  backtestMarkets: 400,          // settled markets used for calibration + evaluation
+  trainFrac: 0.6,                // chronological split
+  checkpoints: [600, 300, 120, 60, 30],   // live log checkpoints (seconds remaining)
+  spotStaleMs: 8000,
+  marketStaleMs: 90000,
+  marketPollMs: 15000,
+  volHalfLifeMin: 60,
+  storeKey: 'kbtc15_log_v1',
+  settingsKey: 'kbtc15_settings_v1',
+};
+
+/* =====================================================================
+   SMALL UTILITIES
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const nowMs = () => Date.now();
+const fmtUsd = (x, d = 2) => (x == null || !isFinite(x)) ? '—' : '$' + x.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtPct = (x, d = 1) => (x == null || !isFinite(x)) ? '—' : (x * 100).toFixed(d) + '%';
+const fmtSigned = (x, d = 2, pre = '') => (x == null || !isFinite(x)) ? '—' : (x >= 0 ? '+' : '−') + pre + Math.abs(x).toFixed(d);
+const fmtTime = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const fmtDT = ms => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const median = a => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const num = v => { const x = typeof v === 'string' ? parseFloat(v) : v; return (x == null || !isFinite(x)) ? null : x; };
+
+// Standard normal CDF (Zelen & Severo 26.2.17, |err| < 7.5e-8)
+function Phi(x) {
+  if (!isFinite(x)) return x > 0 ? 1 : 0;
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989422804014327 * Math.exp(-x * x / 2);
+  const p = d * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return x > 0 ? 1 - p : p;
+}
+const sigmoid = x => 1 / (1 + Math.exp(-x));
+
+async function fetchJSON(url, timeout = 9000) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), timeout);
+  try {
+    const r = await fetch(url, { signal: c.signal, cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const txt = await r.text();
+    try { return JSON.parse(txt); } catch { throw new Error('non-JSON response'); }
+  } finally { clearTimeout(t); }
+}
+
+/* =====================================================================
+   TIME: Kalshi tickers encode the close time in US Eastern time
+   e.g. KXBTC15M-26NOV290130 => 2026-11-29 01:30 ET
+   ===================================================================== */
+const MONTHS = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5, JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11 };
+const NY_FMT = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function nyParts(ms) { return Object.fromEntries(NY_FMT.formatToParts(new Date(ms)).map(p => [p.type, p.value])); }
+function nyOffsetMs(ms) { const p = nyParts(ms); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - ms; }
+function etToUtc(y, mo, d, h, mi) { const g = Date.UTC(y, mo, d, h, mi); let u = g - nyOffsetMs(g); u = g - nyOffsetMs(u); return u; }
+function tickerCloseMs(ticker) {
+  const m = /-(\d{2})([A-Z]{3})(\d{2})(\d{2})(\d{2})(?:-|$)/.exec(ticker || '');
+  if (!m || !(m[2] in MONTHS)) return NaN;
+  return etToUtc(2000 + +m[1], MONTHS[m[2]], +m[3], +m[4], +m[5]);
+}
+function tickerForClose(closeMs) {
+  const p = nyParts(closeMs);
+  const mon = Object.keys(MONTHS)[+p.month - 1];
+  const hh = String(+p.hour % 24).padStart(2, '0'), mm = p.minute;
+  return `${CFG.series}-${p.year.slice(2)}${mon}${p.day}${hh}${mm}-${mm}`;
+}
+function marketTimes(m) {
+  const tk = tickerCloseMs(m.event_ticker || m.ticker);
+  let close = Date.parse(m.close_time);
+  if (!isFinite(close)) close = tk;
+  // Guard against anything malformed: the ticker is authoritative if they disagree by >60s
+  if (isFinite(tk) && Math.abs(close - tk) > 60000) close = tk;
+  let open = Date.parse(m.open_time);
+  if (!isFinite(open) || Math.abs(close - open - CFG.windowSec * 1000) > 60000) open = close - CFG.windowSec * 1000;
+  return { open, close };
+}
+
+/* =====================================================================
+   STATE
+   ===================================================================== */
+const S = {
+  settings: { proxy: '' },
+  feeds: {
+    coinbase: { name: 'Coinbase (WS)', price: null, ts: 0, status: 'connecting', err: '' },
+    bitstamp: { name: 'Bitstamp (WS)', price: null, ts: 0, status: 'connecting', err: '', off: 0, offN: 0 },
+    kraken:   { name: 'Kraken (REST)', price: null, ts: 0, status: 'connecting', err: '', off: 0, offN: 0 },
+    candles:  { name: 'Coinbase 1-min candles', ts: 0, status: 'connecting', err: '' },
+    kalshi:   { name: 'Kalshi API', ts: 0, status: 'connecting', err: '' },
+  },
+  kalshiRoute: null,
+  market: null,          // {ticker, title, open, close, strike, strikeSrc, yesBid, yesAsk, rules, strikeType, raw, fetchedAt, derived}
+  settled: [],           // recent settled markets (normalized), newest first
+  candles: [],           // live: last ~300 1-min candles ascending [{t,o,h,l,c}]
+  secBuf: [],            // per-second BRTI-proxy samples [{s, p}]
+  model: { kind: 'diffusion', w: null, offset: 0, est: 'close', calibrated: false, note: 'uncalibrated (backtest not run yet)' },
+  backtest: null,
+  log: {},
+  pred: null,
+  online: navigator.onLine,
+  audit: { lookaheadViolations: 0, lookaheadChecks: 0 },
+};
+
+/* =====================================================================
+   SETTINGS + LOG PERSISTENCE
+   ===================================================================== */
+function loadSettings() { try { Object.assign(S.settings, JSON.parse(localStorage.getItem(CFG.settingsKey) || '{}')); } catch {} $('proxyIn').value = S.settings.proxy || ''; }
+function saveSettings() { try { localStorage.setItem(CFG.settingsKey, JSON.stringify(S.settings)); } catch {} }
+function loadLog() { try { S.log = JSON.parse(localStorage.getItem(CFG.storeKey) || '{}') || {}; } catch { S.log = {}; } }
+function saveLog() {
+  try {
+    const keys = Object.keys(S.log).sort((a, b) => S.log[b].close - S.log[a].close);
+    for (const k of keys.slice(3000)) delete S.log[k];  // bound storage
+    localStorage.setItem(CFG.storeKey, JSON.stringify(S.log));
+  } catch (e) { banner('store', 'warn', 'Could not save the track record in this browser: ' + e.message); }
+}
+
+/* =====================================================================
+   KALSHI ACCESS (direct → your proxy → public relays)
+   ===================================================================== */
+const ROUTES = [
+  { name: 'direct', wrap: u => u },
+  { name: 'your proxy', wrap: u => S.settings.proxy ? S.settings.proxy.replace('{url}', encodeURIComponent(u)) : null },
+  { name: 'cors.lol relay', wrap: u => 'https://api.cors.lol/?url=' + encodeURIComponent(u) },
+  { name: 'allorigins relay', wrap: u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u) },
+  { name: 'codetabs relay', wrap: u => 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u) },
+];
+const routeFail = {};  // name -> until ms (cool-down)
+async function kalshiGet(path) {
+  const url = CFG.kalshi + path;
+  const order = [...ROUTES].sort((a, b) => (b.name === S.kalshiRoute) - (a.name === S.kalshiRoute));
+  let lastErr = null;
+  for (const r of order) {
+    const wrapped = r.wrap(url);
+    if (!wrapped) continue;
+    if ((routeFail[r.name] || 0) > nowMs() && r.name !== S.kalshiRoute) continue;
+    try {
+      const j = await fetchJSON(wrapped, r.name === 'direct' ? 5000 : 10000);
+      if (!j || typeof j !== 'object' || j.error) throw new Error(j && j.error ? String(j.error).slice(0, 80) : 'bad payload');
+      if (S.kalshiRoute !== r.name) { S.kalshiRoute = r.name; }
+      delete routeFail[r.name];
+      S.feeds.kalshi.status = 'ok'; S.feeds.kalshi.ts = nowMs(); S.feeds.kalshi.err = '';
+      return j;
+    } catch (e) {
+      lastErr = e;
+      routeFail[r.name] = nowMs() + (r.name === 'direct' ? 3600e3 : 45e3);
+      if (S.kalshiRoute === r.name) S.kalshiRoute = null;
+    }
+  }
+  S.feeds.kalshi.status = 'bad'; S.feeds.kalshi.err = lastErr ? lastErr.message : 'unreachable';
+  throw lastErr || new Error('Kalshi unreachable');
+}
+
+function normMarket(m) {
+  const { open, close } = marketTimes(m);
+  const yb = num(m.yes_bid_dollars) ?? (num(m.yes_bid) != null ? m.yes_bid / 100 : null);
+  const ya = num(m.yes_ask_dollars) ?? (num(m.yes_ask) != null ? m.yes_ask / 100 : null);
+  return {
+    ticker: m.ticker, event: m.event_ticker, title: m.title || '', open, close,
+    strike: num(m.floor_strike), strikeType: m.strike_type, status: m.status,
+    yesBid: yb, yesAsk: ya, last: num(m.last_price_dollars),
+    rules: m.rules_primary || '', result: m.result || '', expVal: num(m.expiration_value),
+  };
+}
+
+/* =====================================================================
+   PRICE FEEDS
+   ===================================================================== */
+function setFeed(k, price) {
+  const f = S.feeds[k]; f.price = price; f.ts = nowMs(); f.status = 'ok'; f.err = '';
+  // learn each secondary venue's live offset to Coinbase, used only when Coinbase drops out
+  const cb = S.feeds.coinbase;
+  if (k !== 'coinbase' && cb.price && nowMs() - cb.ts < 3000) {
+    const d = cb.price - price; f.offN++; const a = Math.max(0.02, 1 / f.offN); f.off = f.off * (1 - a) + d * a;
+  }
+}
+function wsFeed(key, url, onOpen, onMsg) {
+  let ws, tries = 0, alive = 0;
+  const connect = () => {
+    try { ws = new WebSocket(url); } catch (e) { S.feeds[key].status = 'bad'; S.feeds[key].err = e.message; return retry(); }
+    S.feeds[key].status = 'connecting';
+    ws.onopen = () => { tries = 0; onOpen(ws); };
+    ws.onmessage = ev => { alive = nowMs(); try { onMsg(JSON.parse(ev.data), ws); } catch {} };
+    ws.onerror = () => { S.feeds[key].err = 'socket error'; };
+    ws.onclose = () => { S.feeds[key].status = 'bad'; S.feeds[key].err = S.feeds[key].err || 'disconnected'; retry(); };
+  };
+  const retry = () => { const d = Math.min(30000, 1000 * 2 ** tries++); setTimeout(connect, d); };
+  // watchdog: silent socket for >20s → recycle
+  setInterval(() => { if (ws && ws.readyState === 1 && alive && nowMs() - alive > 20000) { S.feeds[key].err = 'silent socket'; try { ws.close(); } catch {} } }, 5000);
+  connect();
+}
+function startFeeds() {
+  wsFeed('coinbase', 'wss://ws-feed.exchange.coinbase.com',
+    ws => ws.send(JSON.stringify({ type: 'subscribe', product_ids: ['BTC-USD'], channels: ['ticker', 'heartbeat'] })),
+    m => { if (m.type === 'ticker' && m.price) setFeed('coinbase', +m.price); });
+  wsFeed('bitstamp', 'wss://ws.bitstamp.net',
+    ws => ws.send(JSON.stringify({ event: 'bts:subscribe', data: { channel: 'live_trades_btcusd' } })),
+    (m, ws) => { if (m.event === 'trade' && m.data && m.data.price) setFeed('bitstamp', +m.data.price); if (m.event === 'bts:request_reconnect') ws.close(); });
+  const kr = async () => {
+    try { const j = await fetchJSON('https://api.kraken.com/0/public/Ticker?pair=XBTUSD', 6000); const k = Object.keys(j.result || {})[0]; if (!k) throw new Error('no data'); setFeed('kraken', +j.result[k].c[0]); }
+    catch (e) { S.feeds.kraken.status = 'bad'; S.feeds.kraken.err = e.message; }
+  };
+  kr(); setInterval(kr, 5000);
+  // Coinbase REST fallback while the socket is down
+  setInterval(async () => {
+    if (nowMs() - S.feeds.coinbase.ts < 4000) return;
+    try { const j = await fetchJSON(CFG.coinbaseRest + '/products/BTC-USD/ticker', 5000); if (j.price) { setFeed('coinbase', +j.price); S.feeds.coinbase.name = 'Coinbase (REST fallback)'; } }
+    catch (e) { S.feeds.coinbase.err = 'WS+REST down: ' + e.message; }
+  }, 3000);
+}
+/** Coinbase-equivalent spot price from whatever is fresh. Returns {price, src, age} or null. */
+function spotCB() {
+  const t = nowMs(), cb = S.feeds.coinbase;
+  if (cb.price && t - cb.ts < CFG.spotStaleMs) return { price: cb.price, src: 'Coinbase', age: t - cb.ts };
+  const alts = ['kraken', 'bitstamp'].map(k => S.feeds[k]).filter(f => f.price && t - f.ts < CFG.spotStaleMs * 1.5);
+  if (!alts.length) return null;
+  return { price: median(alts.map(f => f.price + f.off)), src: alts.map(f => f.name.split(' ')[0]).join('+') + ' (offset-adjusted)', age: Math.max(...alts.map(f => t - f.ts)) };
+}
+/** BRTI proxy = Coinbase-equivalent spot + bias learned against Kalshi settlement values */
+function brtiProxy() { const s = spotCB(); return s ? { ...s, price: s.price + S.model.offset } : null; }
+
+/* =====================================================================
+   CANDLES (Coinbase public REST, CORS-enabled)
+   ===================================================================== */
+async function fetchCandleRange(startSec, endSec, onProgress) {
+  const out = new Map(); const chunk = 300 * 60;
+  const ranges = []; for (let a = startSec; a < endSec; a += chunk) ranges.push([a, Math.min(endSec, a + chunk)]);
+  let done = 0;
+  for (const [a, b] of ranges) {
+    let ok = false;
+    for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+      try {
+        const u = `${CFG.coinbaseRest}/products/BTC-USD/candles?granularity=60&start=${new Date(a * 1000).toISOString()}&end=${new Date(b * 1000).toISOString()}`;
+        const arr = await fetchJSON(u, 10000);
+        if (!Array.isArray(arr)) throw new Error('bad candles');
+        for (const r of arr) out.set(r[0], { t: r[0], l: r[1], h: r[2], o: r[3], c: r[4] });
+        ok = true;
+      } catch (e) { await sleep(600 * (attempt + 1)); }
+    }
+    done++; onProgress && onProgress(done, ranges.length);
+    await sleep(140);
+  }
+  return out;
+}
+async function refreshLiveCandles() {
+  try {
+    const arr = await fetchJSON(`${CFG.coinbaseRest}/products/BTC-USD/candles?granularity=60`, 9000);
+    if (!Array.isArray(arr) || !arr.length) throw new Error('empty');
+    const nowSec = Math.floor(nowMs() / 1000);
+    // keep only COMPLETE candles (start + 60s <= now) to avoid partial-minute leakage
+    S.candles = arr.map(r => ({ t: r[0], l: r[1], h: r[2], o: r[3], c: r[4] })).filter(c => c.t + 60 <= nowSec).sort((a, b) => a.t - b.t);
+    const f = S.feeds.candles; f.ts = nowMs(); f.status = 'ok'; f.err = '';
+  } catch (e) { const f = S.feeds.candles; f.status = 'bad'; f.err = e.message; }
+}
+
+/* =====================================================================
+   PREDICTION ENGINE
+   Settlement: YES iff avg(BRTI over 60s before close) >= strike, where the
+   strike is avg(BRTI over 60s before open). Model the proxy as a driftless
+   diffusion with per-second dollar volatility σs, then:
+     τ ≥ 60s:  A ~ N(S, σs²·[(τ−60) + Σ_{k=1..60} k²/3600])
+     τ < 60s:  A = (observed sum + m·S + Σ_{k=1..m} W_k)/60,
+               Var = σs²·m(m+1)(2m+1)/6/3600
+   σ is an EWMA of 1-min log returns (half-life 60 min). A logistic layer on
+   [z, momentum] is fitted on real settled Kalshi markets and is only used
+   live if it beats the raw diffusion out of sample.
+   ===================================================================== */
+const TAIL_VAR = (60 * 61 * 121 / 6) / 3600; // ≈ 20.34 second-equivalents
+function settleDist({ S0, tau, sigSec, obsSum = 0, obsN = 0 }) {
+  if (tau >= 60) return { mean: S0, sd: sigSec * Math.sqrt((tau - 60) + TAIL_VAR) };
+  const m = Math.max(0, Math.ceil(tau));
+  const missing = Math.max(0, 60 - m - obsN);   // seconds in the window we didn't observe: best estimate is S0
+  const mean = (obsSum + missing * S0 + m * S0) / 60;
+  const sd = sigSec * Math.sqrt(m * (m + 1) * (2 * m + 1) / 6) / 60;
+  return { mean, sd };
+}
+function ewmaVol(closes) {
+  const r = []; for (let i = 1; i < closes.length; i++) if (closes[i] > 0 && closes[i - 1] > 0) r.push(Math.log(closes[i] / closes[i - 1]));
+  if (r.length < 30) return null;
+  const lam = Math.pow(0.5, 1 / CFG.volHalfLifeMin);
+  let v = r.slice(0, 20).reduce((a, x) => a + x * x, 0) / 20;
+  for (let i = 20; i < r.length; i++) v = lam * v + (1 - lam) * r[i] * r[i];
+  return Math.max(Math.sqrt(v), 1e-5); // per-minute log vol, floored
+}
+function makeFeatures({ S0, K, tau, sig1m, mom5, mom15, obsSum, obsN }) {
+  const sigSec = S0 * sig1m / Math.sqrt(60);
+  const d = settleDist({ S0, tau, sigSec, obsSum, obsN });
+  const z = d.sd > 1e-9 ? clamp((d.mean - K) / d.sd, -8, 8) : (d.mean >= K ? 8 : -8);
+  const m5 = clamp(mom5 / (sig1m * Math.sqrt(5)), -6, 6);
+  const m15 = clamp(mom15 / (sig1m * Math.sqrt(15)), -6, 6);
+  const h = clamp(tau / CFG.windowSec, 0, 1);
+  return { z, m5, m15, h, mean: d.mean, sd: d.sd, sigSec, pDiff: clamp(Phi(z), 0.001, 0.999) };
+}
+const designRow = f => [1, f.z, f.m5, f.m15, f.m5 * f.h, f.m15 * f.h];
+const designZ = f => [1, f.z];
+const DESIGNS = { calibrated: designRow, zscaled: designZ };
+function predictProb(f, model) {
+  const D = DESIGNS[model.kind];
+  if (D && model.w) return clamp(sigmoid(D(f).reduce((a, x, i) => a + x * model.w[i], 0)), 0.001, 0.999);
+  return f.pDiff;
+}
+const MODEL_NAMES = { diffusion: 'Diffusion', zscaled: 'Vol-calibrated diffusion', calibrated: 'Diffusion + momentum (logistic)' };
+// Ridge-regularized logistic regression by Newton/IRLS
+function fitLogistic(X, y, l2 = 1.0) {
+  const d = X[0].length; let w = new Array(d).fill(0); w[1] = 1.6;
+  for (let it = 0; it < 25; it++) {
+    const g = new Array(d).fill(0), H = Array.from({ length: d }, () => new Array(d).fill(0));
+    for (let i = 0; i < X.length; i++) {
+      const x = X[i]; let s = 0; for (let j = 0; j < d; j++) s += x[j] * w[j];
+      const p = sigmoid(s), q = Math.max(p * (1 - p), 1e-6), e = p - y[i];
+      for (let j = 0; j < d; j++) { g[j] += e * x[j]; for (let k = 0; k <= j; k++) H[j][k] += q * x[j] * x[k]; }
+    }
+    for (let j = 0; j < d; j++) { for (let k = 0; k < j; k++) H[k][j] = H[j][k]; if (j > 0) { g[j] += l2 * w[j]; H[j][j] += l2; } else H[j][j] += 1e-6; }
+    const step = solve(H, g); if (!step) break;
+    let mx = 0; for (let j = 0; j < d; j++) { w[j] -= step[j]; mx = Math.max(mx, Math.abs(step[j])); }
+    if (mx < 1e-7) break;
+  }
+  return w;
+}
+function solve(A, b) {
+  const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-12) return null; [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return M.map((r, i) => r[n] / r[i]);
+}
+function scores(ps, ys) {
+  if (!ps.length) return null;
+  let b = 0, ll = 0, acc = 0;
+  for (let i = 0; i < ps.length; i++) { const p = clamp(ps[i], 0.001, 0.999), y = ys[i]; b += (p - y) ** 2; ll += -(y * Math.log(p) + (1 - y) * Math.log(1 - p)); acc += ((p >= 0.5) === (y === 1)) ? 1 : 0; }
+  return { n: ps.length, brier: b / ps.length, logloss: ll / ps.length, acc: acc / ps.length };
+}
+
+/* =====================================================================
+   BACKTEST on real settled Kalshi markets (walk-forward, no lookahead)
+   ===================================================================== */
+async function fetchSettled(n) {
+  let out = [], cursor = '';
+  while (out.length < n) {
+    const lim = Math.min(200, n - out.length);
+    const j = await kalshiGet(`/markets?series_ticker=${CFG.series}&status=settled&limit=${lim}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`);
+    const ms = (j.markets || []).map(normMarket).filter(m => (m.result === 'yes' || m.result === 'no') && m.strike != null);
+    out = out.concat(ms); cursor = j.cursor;
+    if (!cursor || !(j.markets || []).length) break;
+    await sleep(800);
+  }
+  const seen = new Set();
+  return out.filter(m => !seen.has(m.ticker) && seen.add(m.ticker)).sort((a, b) => b.close - a.close);
+}
+const ESTIMATORS = {
+  close: c => c.c,
+  oc2: c => (c.o + c.c) / 2,
+  ohlc4: c => (c.o + c.h + c.l + c.c) / 4,
+};
+async function runBacktest() {
+  const st = $('btStatus');
+  try {
+    st.textContent = 'Fetching settled Kalshi markets…';
+    let settled = S.settled.length >= CFG.backtestMarkets * 0.9 ? S.settled : await fetchSettled(CFG.backtestMarkets);
+    if (settled.length > S.settled.length) { S.settled = settled; renderSettlements(); }
+    if (settled.length < 40) throw new Error(`only ${settled.length} settled markets available`);
+    const mkts = [...settled].sort((a, b) => a.close - b.close);
+    const startSec = Math.floor(mkts[0].close / 1000) - (CFG.windowSec + 180 * 60);
+    const endSec = Math.floor(mkts[mkts.length - 1].close / 1000) + 60;
+    const cmap = await fetchCandleRange(startSec, endSec, (d, n) => { st.textContent = `Fetching Coinbase 1-min history… ${d}/${n}`; });
+    if (cmap.size < 200) throw new Error('not enough candle history');
+
+    // Strict point-in-time accessor: close price known at time tSec, requested by a decision at cutoffSec
+    const closeAt = (tSec, cutoffSec) => {
+      S.audit.lookaheadChecks++;
+      if (tSec > cutoffSec) { S.audit.lookaheadViolations++; throw new Error('lookahead'); }
+      const c = cmap.get(tSec - 60); return c ? c.c : null;  // candle [t−60, t) is complete at t
+    };
+    const n = mkts.length, nTrain = Math.floor(n * CFG.trainFrac);
+    const train = mkts.slice(0, nTrain), test = mkts.slice(nTrain);
+
+    // 1) BRTI proxy calibration on TRAIN only: which 1-min statistic tracks the 60s settlement average best, and the bias
+    const estErr = {};
+    for (const [name, f] of Object.entries(ESTIMATORS)) {
+      const diffs = []; for (const m of train) { const c = cmap.get(m.close / 1000 - 60); if (c && m.expVal) diffs.push(m.expVal - f(c)); }
+      const off = median(diffs); estErr[name] = { off, mae: diffs.length ? diffs.reduce((a, d) => a + Math.abs(d - off), 0) / diffs.length : Infinity, n: diffs.length };
+    }
+    const est = Object.keys(estErr).sort((a, b) => estErr[a].mae - estErr[b].mae)[0];
+    const offset = isFinite(estErr[est].off) ? estErr[est].off : 0;
+    // Out-of-sample proxy check on TEST
+    const testDiffs = []; for (const m of test) { const c = cmap.get(m.close / 1000 - 60); if (c && m.expVal) testDiffs.push(m.expVal - (ESTIMATORS[est](c) + offset)); }
+    const proxyMAE = testDiffs.length ? testDiffs.reduce((a, d) => a + Math.abs(d), 0) / testDiffs.length : NaN;
+
+    // 2) Build point-in-time samples
+    const build = set => {
+      const rows = [];
+      for (const m of set) {
+        const closeSec = m.close / 1000;
+        for (let mins = 14; mins >= 1; mins--) {
+          const t = closeSec - mins * 60;
+          try {
+            const closes = []; for (let k = 180; k >= 0; k--) { const v = closeAt(t - k * 60, t); if (v != null) closes.push(v); }
+            const p0 = closeAt(t, t), p5 = closeAt(t - 300, t), p15 = closeAt(t - 900, t);
+            if (p0 == null || p5 == null || p15 == null || closes.length < 60) continue;
+            const sig1m = ewmaVol(closes); if (!sig1m) continue;
+            const f = makeFeatures({ S0: p0 + offset, K: m.strike, tau: mins * 60, sig1m, mom5: Math.log(p0 / p5), mom15: Math.log(p0 / p15) });
+            rows.push({ f, y: m.result === 'yes' ? 1 : 0, mins, ticker: m.ticker });
+          } catch (e) { if (e.message === 'lookahead') throw e; }
+        }
+      }
+      return rows;
+    };
+    const trR = build(train), teR = build(test);
+    if (trR.length < 100 || teR.length < 50) throw new Error('insufficient aligned samples');
+    const yte = teR.map(r => r.y);
+    const W = {}; for (const k of Object.keys(DESIGNS)) W[k] = fitLogistic(trR.map(r => DESIGNS[k](r.f)), trR.map(r => r.y));
+    const pr = (k, f) => k === 'diffusion' ? f.pDiff : predictProb(f, { kind: k, w: W[k] });
+    const kinds = ['diffusion', 'zscaled', 'calibrated'];
+    const res = { base: scores(teR.map(() => 0.5), yte) };
+    for (const k of kinds) res[k] = scores(teR.map(r => pr(k, r.f)), yte);
+    const byCp = [14, 10, 5, 3, 2, 1].map(mm => {
+      const rr = teR.filter(r => r.mins === mm); const yy = rr.map(r => r.y); const o = { mins: mm };
+      for (const k of kinds) o[k] = scores(rr.map(r => pr(k, r.f)), yy); return o;
+    });
+    // Pick the lowest out-of-sample log loss; a fitted model must beat the parameter-free diffusion by a margin
+    let best = 'diffusion';
+    for (const k of ['zscaled', 'calibrated']) if (res[k].logloss < res[best].logloss - 0.002) best = k;
+    // Refit the chosen model on all (past) data for live use
+    const all = [...trR, ...teR];
+    const wAll = best === 'diffusion' ? null : fitLogistic(all.map(r => DESIGNS[best](r.f)), all.map(r => r.y));
+    S.model = { kind: best, w: wAll, offset, est, calibrated: true,
+      note: `${MODEL_NAMES[best]} (best out-of-sample log loss)` };
+    S.backtest = { n, nTrain, nTest: test.length, samplesTrain: trR.length, samplesTest: teR.length, res, byCp, est, estErr, offset, proxyMAE, w: W, best,
+      from: mkts[0].close, to: mkts[n - 1].close, upRate: mkts.filter(m => m.result === 'yes').length / n, testFrom: test[0].close };
+    renderBacktest();
+  } catch (e) {
+    st.innerHTML = `<span class="warnc">Backtest unavailable: ${esc(e.message)}.</span> The live engine falls back to the uncalibrated diffusion model and will retry in 3 minutes.`;
+    setTimeout(runBacktest, 180000);
+  }
+}
+
+/* =====================================================================
+   ACTIVE MARKET
+   ===================================================================== */
+function currentWindow(t = nowMs()) { const w = CFG.windowSec * 1000; const close = Math.ceil((t + 1) / w) * w; return { open: close - w, close }; }
+async function refreshMarket() {
+  const t = nowMs();
+  try {
+    const j = await kalshiGet(`/markets?series_ticker=${CFG.series}&status=open&limit=20`);
+    const ms = (j.markets || []).map(normMarket).filter(m => m.open <= t + 1000 && t < m.close).sort((a, b) => a.close - b.close);
+    if (!ms.length) throw new Error('no open market in the current window');
+    const m = ms[0];
+    if (m.strike == null) {
+      const prev = S.settled.find(x => Math.abs(x.close - m.open) < 1000 && x.expVal);
+      if (prev) { m.strike = prev.expVal; m.strikeSrc = 'previous market settlement value (Kalshi)'; }
+      else { m.strikeSrc = 'pending'; }
+    } else m.strikeSrc = 'Kalshi floor_strike';
+    m.fetchedAt = nowMs(); m.derived = false;
+    S.market = m;
+    clearBanner('kalshi');
+  } catch (e) {
+    // Fall back to a clock-derived market so the countdown and model keep running
+    const w = currentWindow(t);
+    if (!S.market || S.market.close <= t) {
+      const prev = S.settled.find(x => Math.abs(x.close - w.open) < 1000 && x.expVal);
+      S.market = { ticker: tickerForClose(w.close), title: 'BTC price up in next 15 mins?', open: w.open, close: w.close,
+        strike: prev ? prev.expVal : null, strikeSrc: prev ? 'previous market settlement value (Kalshi)' : 'pending', strikeType: 'greater_or_equal',
+        yesBid: null, yesAsk: null, rules: '', derived: true, fetchedAt: 0 };
+    }
+    banner('kalshi', 'warn', `Kalshi API unreachable (${esc(e.message)}). Market identity is derived from the clock and prices are not shown. Add your own proxy in Settings for a reliable connection.`);
+  }
+}
+/** If Kalshi never gives a strike, estimate it from our own proxy samples of the opening minute (clearly labelled). */
+function ensureStrike() {
+  const m = S.market; if (!m || m.strike != null) return;
+  const os = m.open / 1000;
+  const samp = S.secBuf.filter(x => x.s >= os - 60 && x.s < os);
+  if (samp.length >= 45) { m.strike = samp.reduce((a, x) => a + x.p, 0) / samp.length; m.strikeSrc = `ESTIMATED from ${samp.length}s of BRTI proxy (not official)`; m.strikeEstimated = true; return; }
+  const c = S.candles.find(c => c.t === os - 60);
+  if (c) { m.strike = ESTIMATORS[S.model.est](c) + S.model.offset; m.strikeSrc = 'ESTIMATED from Coinbase opening-minute candle (not official)'; m.strikeEstimated = true; }
+}
+async function refreshSettledQuick() {
+  try {
+    const j = await kalshiGet(`/markets?series_ticker=${CFG.series}&status=settled&limit=50`);
+    const fresh = (j.markets || []).map(normMarket).filter(m => m.result);
+    const map = new Map(S.settled.map(m => [m.ticker, m])); for (const m of fresh) map.set(m.ticker, m);
+    S.settled = [...map.values()].sort((a, b) => b.close - a.close);
+    renderSettlements();
+  } catch {}
+}
+
+/* =====================================================================
+   LIVE PREDICTION LOOP
+   ===================================================================== */
+function priceAtLive(ms) {
+  const s = Math.floor(ms / 1000);
+  const hit = S.secBuf.find(x => x.s === s) || S.secBuf.find(x => Math.abs(x.s - s) <= 2);
+  if (hit) return hit.p - S.model.offset;  // back to Coinbase terms
+  const c = S.candles.filter(c => c.t + 60 <= s).pop();
+  return c && s - (c.t + 60) < 120 ? c.c : null;
+}
+function computePrediction() {
+  const t = nowMs(), m = S.market, sp = brtiProxy();
+  const issues = [];
+  if (!m) return { ready: false, issues: ['no market'] };
+  const tau = (m.close - t) / 1000;
+  if (!sp) issues.push('no live BTC price');
+  if (m.strike == null) issues.push('strike not known yet');
+  const closes = S.candles.map(c => c.c);
+  if (sp) closes.push(sp.price - S.model.offset);
+  const sig1m = ewmaVol(closes);
+  if (!sig1m) issues.push('volatility history unavailable');
+  if (nowMs() - S.feeds.candles.ts > 5 * 60000) issues.push('candle history stale');
+  if (issues.length && (!sp || m.strike == null || !sig1m)) return { ready: false, issues, tau };
+  const cbNow = sp.price - S.model.offset;
+  const p5 = priceAtLive(t - 300000), p15 = priceAtLive(t - 900000);
+  const cs = Math.floor(m.close / 1000), samp = S.secBuf.filter(x => x.s >= cs - 60 && x.s * 1000 <= t);
+  const obsSum = samp.reduce((a, x) => a + x.p, 0), obsN = samp.length;
+  const f = makeFeatures({ S0: sp.price, K: m.strike, tau: Math.max(0, tau), sig1m,
+    mom5: p5 ? Math.log(cbNow / p5) : 0, mom15: p15 ? Math.log(cbNow / p15) : 0, obsSum, obsN });
+  const p = predictProb(f, S.model);
+  const mid = (m.yesBid != null && m.yesAsk != null && m.yesAsk > 0) ? (m.yesBid + m.yesAsk) / 2 : null;
+  const mktFresh = m.fetchedAt && t - m.fetchedAt < CFG.marketStaleMs;
+  const stale = sp.age > CFG.spotStaleMs || tau <= 0;
+  return { ready: true, p, f, sp, tau, sig1m, mid: mktFresh ? mid : null, obsN, obsAvg: obsN ? obsSum / obsN : null, stale, issues, strikeEst: !!m.strikeEstimated };
+}
+function logCheckpoint(pred) {
+  const m = S.market; if (!pred.ready || pred.stale || !m || m.derived && m.strike == null) return;
+  const due = CFG.checkpoints.filter(c => pred.tau <= c && pred.tau > c - 15 && !(S.log[m.ticker] && S.log[m.ticker].cps[c]));
+  if (!due.length) return;
+  const rec = S.log[m.ticker] || (S.log[m.ticker] = { ticker: m.ticker, close: m.close, strike: m.strike, strikeEst: !!m.strikeEstimated, cps: {}, result: null });
+  let changed = false;
+  for (const c of due) {
+    {
+      rec.cps[c] = { p: +pred.p.toFixed(4), pd: +pred.f.pDiff.toFixed(4), mkt: pred.mid != null ? +pred.mid.toFixed(4) : null, s: +pred.sp.price.toFixed(2), at: nowMs(), model: S.model.kind };
+      changed = true;
+    }
+  }
+  if (changed) { rec.strike = m.strike; saveLog(); renderTrack(); }
+}
+async function resolveLog() {
+  const pending = Object.values(S.log).filter(r => !r.result && nowMs() > r.close + 90000).sort((a, b) => b.close - a.close).slice(0, 4);
+  let changed = false;
+  for (const r of pending) {
+    let m = S.settled.find(x => x.ticker === r.ticker && x.result);
+    if (!m) { try { const j = await kalshiGet(`/markets/${encodeURIComponent(r.ticker)}`); m = j.market ? normMarket(j.market) : null; } catch { break; } }
+    if (m && (m.result === 'yes' || m.result === 'no')) { r.result = m.result; r.expVal = m.expVal; r.officialStrike = m.strike; changed = true; }
+    else if (nowMs() > r.close + 7 * 86400e3) { r.result = 'void'; changed = true; }
+    await sleep(400);
+  }
+  if (changed) { saveLog(); renderTrack(); }
+}
+function tick() {
+  const t = nowMs(), sp = brtiProxy();
+  if (sp) { const s = Math.floor(t / 1000); if (!S.secBuf.length || S.secBuf[S.secBuf.length - 1].s !== s) S.secBuf.push({ s, p: sp.price }); }
+  while (S.secBuf.length && S.secBuf[0].s < t / 1000 - 1900) S.secBuf.shift();
+  if (S.market && t >= S.market.close) { S.market = null; refreshMarket(); refreshSettledQuick(); }
+  ensureStrike();
+  S.pred = computePrediction();
+  if (S.pred.ready) logCheckpoint(S.pred);
+  renderLive();
+}
+
+/* =====================================================================
+   RENDERING
+   ===================================================================== */
+const bannerMap = new Map();
+function banner(id, kind, html) { bannerMap.set(id, { kind, html }); drawBanners(); }
+function clearBanner(id) { if (bannerMap.delete(id)) drawBanners(); }
+function drawBanners() { $('banners').innerHTML = [...bannerMap.values()].map(b => `<div class="banner ${b.kind}">${b.html}</div>`).join(''); }
+
+function feedClass(f, staleMs) { if (f.status === 'bad') return 'bad'; if (!f.ts) return 'warn'; return nowMs() - f.ts > staleMs ? 'warn' : 'ok'; }
+function renderPills() {
+  const F = S.feeds;
+  const items = [['Kalshi', feedClass(F.kalshi, CFG.marketStaleMs)], ['Coinbase', feedClass(F.coinbase, CFG.spotStaleMs)], ['Bitstamp', feedClass(F.bitstamp, 30000)], ['Kraken', feedClass(F.kraken, 15000)], ['History', feedClass(F.candles, 5 * 60000)], [S.online ? 'Online' : 'Offline', S.online ? 'ok' : 'bad']];
+  $('pills').innerHTML = items.map(([n, c]) => `<span class="pill ${c}"><span class="dot"></span>${n}</span>`).join('');
+}
+function renderLive() {
+  const m = S.market, p = S.pred, t = nowMs();
+  renderPills();
+  if (!S.online) banner('offline', 'bad', 'You are offline. Predictions are paused and will resume automatically.'); else clearBanner('offline');
+  if (m) {
+    $('mkTicker').textContent = m.ticker + (m.derived ? ' (derived)' : '');
+    $('mkTitle').textContent = m.title || '';
+    const rem = Math.max(0, (m.close - t) / 1000);
+    $('countdown').textContent = `${String(Math.floor(rem / 60)).padStart(2, '0')}:${String(Math.floor(rem % 60)).padStart(2, '0')}`;
+    $('countdown').className = 'big mono ' + (rem <= 60 ? 'warnc' : '');
+    $('progress').style.width = clamp((t - m.open) / (m.close - m.open) * 100, 0, 100) + '%';
+    $('mkWindow').textContent = `${fmtTime(m.open)} → ${fmtTime(m.close)}`;
+    $('mkStrike').textContent = fmtUsd(m.strike);
+    $('mkStrikeSrc').innerHTML = m.strikeEstimated ? `<span class="warnc">${esc(m.strikeSrc)}</span>` : esc(m.strikeSrc || '—');
+    const fresh = m.fetchedAt && t - m.fetchedAt < CFG.marketStaleMs;
+    $('mkBidAsk').textContent = fresh && m.yesBid != null ? `${(m.yesBid * 100).toFixed(1)}¢ / ${(m.yesAsk * 100).toFixed(1)}¢` : '—';
+    $('mkImplied').textContent = p && p.mid != null ? fmtPct(p.mid) : '—';
+    $('mkRules').textContent = m.rules || 'Rules not loaded (Kalshi unreachable).';
+    const checks = [
+      [!m.derived, 'Listed by Kalshi as open/active'],
+      [m.open <= t && t < m.close, 'Now is inside open → close window'],
+      [m.ticker === tickerForClose(m.close), 'Ticker matches the window close time (ET)'],
+      [m.derived ? null : /sixty seconds/i.test(m.rules) && /at least/i.test(m.rules), 'Rule: 60s BRTI average at close ≥ 60s average at open'],
+      [m.derived ? null : m.strikeType === 'greater_or_equal', 'Strike type greater_or_equal (ties → UP)'],
+    ];
+    $('mkChecks').innerHTML = checks.map(([ok, txt]) => `<li>${ok === null ? '<span class="dim">○</span>' : ok ? '<span class="up">✓</span>' : '<span class="down">✗</span>'} ${txt}</li>`).join('');
+  }
+  const card = $('predCard');
+  if (p && p.ready) {
+    card.classList.toggle('stale', p.stale);
+    $('pUp').textContent = fmtPct(p.p); $('pDown').textContent = fmtPct(1 - p.p);
+    $('splitU').style.width = (p.p * 100).toFixed(1) + '%';
+    $('predModel').innerHTML = `<span class="tag p">${MODEL_NAMES[S.model.kind]}${S.model.calibrated ? '' : ' · uncalibrated'}</span>`;
+    $('spot').textContent = fmtUsd(p.sp.price);
+    const d = p.sp.price - m.strike;
+    $('dist').innerHTML = `<span class="${d >= 0 ? 'up' : 'down'}">${fmtSigned(d, 2, '$')}</span> <span class="small mute">(${fmtSigned(d / m.strike * 1e4, 1)} bp)</span>`;
+    $('expMove').textContent = '±' + fmtUsd(p.f.sd);
+    $('edge').innerHTML = p.mid != null ? `<span class="${p.p - p.mid >= 0 ? 'up' : 'down'}">${fmtSigned((p.p - p.mid) * 100, 1)} pts</span>` : '<span class="mute">no market quote</span>';
+    $('partAvg').textContent = p.obsN ? `${fmtUsd(p.obsAvg)} (${p.obsN}/60s)` : (p.tau > 60 ? 'starts at T−60s' : 'no samples');
+    $('fresh').innerHTML = p.stale ? `<span class="down">STALE · ${(p.sp.age / 1000).toFixed(0)}s</span>` : `<span class="up">${(p.sp.age / 1000).toFixed(1)}s</span> <span class="small mute">${esc(p.sp.src)}</span>`;
+    $('predNote').innerHTML = (p.stale ? '<span class="down">Price feed is stale or the window has closed. Do not rely on this number.</span> ' : '') + (p.strikeEst ? '<span class="warnc">Strike is estimated, not official.</span> ' : '') + 'Computed only from data timestamped at or before now.';
+  } else {
+    card.classList.add('stale');
+    $('pUp').textContent = '—'; $('pDown').textContent = '—';
+    $('predNote').innerHTML = `<span class="warnc">Waiting: ${esc((p && p.issues || ['loading']).join(', '))}.</span>`;
+    $('fresh').textContent = '—';
+  }
+  renderEngine(); renderChart(); renderFeeds();
+}
+function renderEngine() {
+  const p = S.pred, M = S.model;
+  const rows = [
+    ['Model in use', M.note],
+    ['BRTI proxy bias (vs Kalshi)', M.calibrated ? `${fmtSigned(M.offset, 2, '$')} · ${M.est}` : 'not yet learned'],
+    ['σ per minute (EWMA)', p && p.ready ? (p.sig1m * 1e4).toFixed(2) + ' bp' : '—'],
+    ['σ to settlement (avg)', p && p.ready ? fmtUsd(p.f.sd) : '—'],
+    ['z-score', p && p.ready ? p.f.z.toFixed(3) : '—'],
+    ['5-min momentum (σ units)', p && p.ready ? p.f.m5.toFixed(2) : '—'],
+    ['15-min momentum (σ units)', p && p.ready ? p.f.m15.toFixed(2) : '—'],
+    ['P(UP) diffusion', p && p.ready ? fmtPct(p.f.pDiff, 2) : '—'],
+    ['P(UP) final', p && p.ready ? fmtPct(p.p, 2) : '—'],
+  ];
+  if (M.w) rows.push(['Logistic weights', M.w.map(x => x.toFixed(3)).join(', ')]);
+  $('engine').innerHTML = rows.map(([a, b]) => `<div class="row"><span>${a}</span><span class="mono" style="text-align:right">${esc(b)}</span></div>`).join('');
+}
+function renderChart() {
+  const cv = $('chart'), m = S.market; if (!m) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const os = m.open / 1000, cs = m.close / 1000;
+  let pts = S.secBuf.filter(x => x.s >= os - 60).map(x => [x.s, x.p]);
+  const firstS = pts.length ? pts[0][0] : Infinity;
+  const pre = S.candles.filter(c => c.t + 60 >= os - 60 && c.t + 60 < firstS).map(c => [c.t + 60, c.c + S.model.offset]);
+  pts = pre.concat(pts);
+  if (pts.length < 2) { g.fillStyle = '#8c97ad'; g.font = '12px sans-serif'; g.fillText('Collecting price data…', 12, 20); return; }
+  const ys = pts.map(p => p[1]); if (m.strike) ys.push(m.strike);
+  let lo = Math.min(...ys), hi = Math.max(...ys); const pad = Math.max((hi - lo) * 0.15, 5); lo -= pad; hi += pad;
+  const L = 8, R = 70, T = 8, B = 20;
+  const X = s => L + (s - (os - 60)) / (cs - os + 60) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  g.fillStyle = 'rgba(245,177,61,.08)'; g.fillRect(X(cs - 60), T, X(cs) - X(cs - 60), H - T - B);
+  g.fillStyle = 'rgba(78,161,255,.06)'; g.fillRect(X(os - 60), T, X(os) - X(os - 60), H - T - B);
+  g.strokeStyle = '#232c40'; g.lineWidth = 1; g.fillStyle = '#5d6880'; g.font = '10px ui-monospace,monospace';
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v); g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke(); g.fillText(v.toFixed(0), W - R + 4, y + 3); }
+  for (let k = 0; k <= 15; k += 5) { const x = X(os + k * 60); g.fillText(fmtTime((os + k * 60) * 1000), Math.min(x, W - R - 40), H - 5); }
+  if (m.strike) { g.strokeStyle = '#f5b13d'; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(L, Y(m.strike)); g.lineTo(W - R, Y(m.strike)); g.stroke(); g.setLineDash([]); g.fillStyle = '#f5b13d'; g.fillText('target', W - R + 4, Y(m.strike) - 4); }
+  const last = pts[pts.length - 1][1];
+  g.strokeStyle = m.strike && last >= m.strike ? '#1fc77e' : '#ff5470'; g.lineWidth = 1.6; g.beginPath();
+  pts.forEach(([s, v], i) => i ? g.lineTo(X(s), Y(v)) : g.moveTo(X(s), Y(v))); g.stroke();
+  $('chartLegend').textContent = 'shaded: opening & settlement minutes';
+}
+function renderFeeds() {
+  const t = nowMs();
+  const rows = ['coinbase', 'bitstamp', 'kraken', 'candles', 'kalshi'].map(k => {
+    const f = S.feeds[k], age = f.ts ? ((t - f.ts) / 1000).toFixed(1) + 's' : '—';
+    const cls = feedClass(f, k === 'kalshi' ? CFG.marketStaleMs : k === 'candles' ? 300000 : 15000);
+    return `<tr><td>${esc(f.name)}</td><td class="mono">${f.price ? fmtUsd(f.price) : ''}</td><td class="mono">${age}</td><td><span class="pill ${cls}" style="display:inline-flex"><span class="dot"></span>${cls === 'ok' ? 'live' : cls === 'warn' ? 'stale' : 'down'}</span></td><td class="small mute" style="white-space:normal;text-align:left">${esc(f.err || '')}</td></tr>`;
+  }).join('');
+  $('feedTable').innerHTML = `<table><tr><th>Feed</th><th>Price</th><th>Age</th><th>State</th><th style="text-align:left">Note</th></tr>${rows}</table>`;
+  $('kalshiRoute').textContent = S.kalshiRoute ? `Kalshi reached via: ${S.kalshiRoute}.` : 'Kalshi route: none working right now.';
+}
+const sc = (s, k, d = 4) => s ? (k === 'acc' ? fmtPct(s[k]) : s[k].toFixed(d)) : '—';
+function renderBacktest() {
+  const b = S.backtest; if (!b) return;
+  $('btStatus').innerHTML = `${b.n} real settled markets (${fmtDT(b.from)} → ${fmtDT(b.to)}), UP rate ${fmtPct(b.upRate)}. Trained on the oldest ${b.nTrain} (${b.samplesTrain} checkpoints); scored on the newest ${b.nTest} from ${fmtDT(b.testFrom)} (${b.samplesTest} checkpoints, minutes 14→1 before close). Live model: <b>${esc(S.model.note)}</b>.`;
+  const r = b.res;
+  $('btTable').innerHTML = `<table><tr><th>Model (test set)</th><th>Accuracy</th><th>Brier ↓</th><th>Log loss ↓</th></tr>
+    <tr><td>Coin flip (50%)</td><td>${sc(r.base, 'acc')}</td><td>${sc(r.base, 'brier')}</td><td>${sc(r.base, 'logloss')}</td></tr>
+    ${['diffusion', 'zscaled', 'calibrated'].map(k => `<tr><td>${MODEL_NAMES[k]}${k === b.best ? ' <span class="tag y">live</span>' : ''}</td><td>${sc(r[k], 'acc')}</td><td>${sc(r[k], 'brier')}</td><td>${sc(r[k], 'logloss')}</td></tr>`).join('')}</table>`;
+  $('btByCp').innerHTML = `<table><tr><th>Live model by checkpoint</th><th>n</th><th>Accuracy</th><th>Brier</th><th>Log loss</th></tr>${b.byCp.map(c => { const x = c[b.best]; return `<tr><td>T−${c.mins}m</td><td>${x ? x.n : 0}</td><td>${sc(x, 'acc')}</td><td>${sc(x, 'brier')}</td><td>${sc(x, 'logloss')}</td></tr>`; }).join('')}</table>`;
+  $('btProxy').innerHTML = `BRTI proxy: Coinbase 1-min <b>${b.est}</b> + ${fmtSigned(b.offset, 2, '$')} bias (learned on train). Out-of-sample error vs Kalshi's official settlement values: mean absolute <b>${fmtUsd(b.proxyMAE)}</b>. Backtest uses 1-minute data, so it approximates the second-level live engine; every feature is read through a point-in-time guard (${S.audit.lookaheadChecks.toLocaleString()} reads, ${S.audit.lookaheadViolations} lookahead violations).`;
+}
+function trackStats() {
+  const recs = Object.values(S.log).filter(r => r.result === 'yes' || r.result === 'no');
+  const out = CFG.checkpoints.map(c => {
+    const rr = recs.filter(r => r.cps[c]); const ys = rr.map(r => r.result === 'yes' ? 1 : 0);
+    const withM = rr.filter(r => r.cps[c].mkt != null);
+    return { c, model: scores(rr.map(r => r.cps[c].p), ys), mkt: scores(withM.map(r => r.cps[c].mkt), withM.map(r => r.result === 'yes' ? 1 : 0)), modelSameN: scores(withM.map(r => r.cps[c].p), withM.map(r => r.result === 'yes' ? 1 : 0)) };
+  });
+  return { recs, out };
+}
+function renderTrack() {
+  const { recs, out } = trackStats();
+  const pend = Object.values(S.log).filter(r => !r.result).length;
+  $('trStatus').innerHTML = recs.length ? `${recs.length} settled markets scored, ${pend} awaiting settlement. Predictions are captured automatically while this page is open, at fixed checkpoints, and scored against Kalshi's official result.` : `No settled predictions yet${pend ? ` (${pend} awaiting settlement)` : ''}. Keep this page open; each window is logged at T−10m, 5m, 2m, 1m and 30s and scored when Kalshi settles it.`;
+  $('trTable').innerHTML = recs.length ? `<table><tr><th>Checkpoint</th><th>n</th><th>Accuracy</th><th>Brier</th><th>Log loss</th><th>Brier vs market*</th></tr>${out.map(o => `<tr><td>T−${o.c >= 60 ? o.c / 60 + 'm' : o.c + 's'}</td><td>${o.model ? o.model.n : 0}</td><td>${sc(o.model, 'acc')}</td><td>${sc(o.model, 'brier')}</td><td>${sc(o.model, 'logloss')}</td><td>${o.mkt ? `${o.modelSameN.brier.toFixed(4)} vs ${o.mkt.brier.toFixed(4)}` : '—'}</td></tr>`).join('')}</table><p class="small dim">*Same markets only, using the Kalshi YES mid at the moment of prediction.</p>` : '';
+  // calibration across all checkpoints
+  const all = []; for (const r of recs) for (const c of CFG.checkpoints) if (r.cps[c]) all.push([r.cps[c].p, r.result === 'yes' ? 1 : 0]);
+  if (all.length >= 10) {
+    const bins = Array.from({ length: 5 }, (_, i) => ({ lo: i / 5, hi: (i + 1) / 5, ps: [], ys: [] }));
+    for (const [p, y] of all) { const b = bins[Math.min(4, Math.floor(p * 5))]; b.ps.push(p); b.ys.push(y); }
+    $('calTable').innerHTML = `<table><tr><th>Predicted P(UP)</th><th>n</th><th>Avg predicted</th><th>Observed UP</th></tr>${bins.map(b => `<tr><td>${(b.lo * 100).toFixed(0)}–${(b.hi * 100).toFixed(0)}%</td><td>${b.ps.length}</td><td>${b.ps.length ? fmtPct(b.ps.reduce((a, x) => a + x, 0) / b.ps.length) : '—'}</td><td>${b.ys.length ? fmtPct(b.ys.reduce((a, x) => a + x, 0) / b.ys.length) : '—'}</td></tr>`).join('')}</table>`;
+  } else $('calTable').innerHTML = '';
+  const recent = Object.values(S.log).sort((a, b) => b.close - a.close).slice(0, 15);
+  $('histTable').innerHTML = recent.length ? `<table><tr><th>Window close</th><th>Target</th><th>T−5m</th><th>T−1m</th><th>Market T−1m</th><th>Result</th></tr>${recent.map(r => {
+    const c5 = r.cps[300], c1 = r.cps[60];
+    const res = r.result === 'yes' ? '<span class="tag y">UP</span>' : r.result === 'no' ? '<span class="tag n">DOWN</span>' : '<span class="tag p">pending</span>';
+    return `<tr><td>${fmtDT(r.close)}</td><td class="mono">${fmtUsd(r.officialStrike ?? r.strike, 0)}${r.strikeEst ? '*' : ''}</td><td>${c5 ? fmtPct(c5.p) : '—'}</td><td>${c1 ? fmtPct(c1.p) : '—'}</td><td>${c1 && c1.mkt != null ? fmtPct(c1.mkt) : '—'}</td><td>${res}</td></tr>`;
+  }).join('')}</table>` : '<span class="small mute">Nothing logged yet.</span>';
+}
+function renderSettlements() {
+  const rows = S.settled.slice(0, 12);
+  if (!rows.length) return;
+  $('settleTable').innerHTML = `<table><tr><th>Close</th><th>Target</th><th>Settled at</th><th>Move</th><th>Result</th></tr>${rows.map(m => `<tr><td>${fmtDT(m.close)}</td><td class="mono">${fmtUsd(m.strike)}</td><td class="mono">${fmtUsd(m.expVal)}</td><td class="mono ${m.expVal >= m.strike ? 'up' : 'down'}">${m.expVal != null ? fmtSigned(m.expVal - m.strike, 2, '$') : '—'}</td><td>${m.result === 'yes' ? '<span class="tag y">UP</span>' : '<span class="tag n">DOWN</span>'}</td></tr>`).join('')}</table>`;
+}
+function exportCSV() {
+  const lines = ['ticker,close_utc,strike,strike_estimated,checkpoint_s,p_up_model,p_up_diffusion,market_mid,proxy_price,model,result'];
+  for (const r of Object.values(S.log).sort((a, b) => a.close - b.close)) for (const c of CFG.checkpoints) { const x = r.cps[c]; if (x) lines.push([r.ticker, new Date(r.close).toISOString(), r.officialStrike ?? r.strike, r.strikeEst ? 1 : 0, c, x.p, x.pd, x.mkt ?? '', x.s, x.model, r.result || ''].join(',')); }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = 'kxbtc15m_predictions.csv'; a.click();
+}
+
+/* =====================================================================
+   BOOT
+   ===================================================================== */
+function boot() {
+  loadSettings(); loadLog(); renderTrack(); renderPills();
+  $('proxySave').onclick = () => { const v = $('proxyIn').value.trim(); if (v && !v.includes('{url}')) { alert('Include {url} where the Kalshi URL goes.'); return; } S.settings.proxy = v; saveSettings(); S.kalshiRoute = v ? 'your proxy' : null; delete routeFail['your proxy']; refreshMarket(); };
+  $('exportBtn').onclick = exportCSV;
+  $('clearBtn').onclick = () => { if (confirm('Delete the live track record stored in this browser?')) { S.log = {}; saveLog(); renderTrack(); } };
+  $('btRerun').onclick = () => { S.settled = []; runBacktest(); };
+  addEventListener('online', () => { S.online = true; refreshMarket(); refreshLiveCandles(); });
+  addEventListener('offline', () => { S.online = false; });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshMarket(); refreshLiveCandles(); } });
+  startFeeds();
+  refreshLiveCandles();
+  (async () => { await refreshSettledQuick(); await refreshMarket(); runBacktest(); })();
+  setInterval(tick, 1000);
+  setInterval(() => { if (S.online) refreshMarket(); }, CFG.marketPollMs);
+  setInterval(refreshLiveCandles, 60000);
+  setInterval(resolveLog, 30000);
+  setInterval(refreshSettledQuick, 5 * 60000);
+  $('buildInfo').textContent = 'Engine v1.0';
+}
+window.KB = { S, CFG, Phi, settleDist, ewmaVol, makeFeatures, predictProb, fitLogistic, scores, tickerCloseMs, tickerForClose, marketTimes, computePrediction };
+boot();
+</script>
+</body>
+</html>
