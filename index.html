@@ -78,10 +78,6 @@ a{color:var(--blue)}
       <div class="stat"><span>Target price</span><b id="target">—</b></div>
       <div class="stat"><span>BTC now</span><b id="btc">—</b></div>
     </div>
-    <div class="grid2">
-      <div class="stat"><span>Kalshi Up</span><b id="kUp" class="win">—</b></div>
-      <div class="stat"><span>Kalshi Down</span><b id="kDn" class="loss">—</b></div>
-    </div>
     <div class="sub" id="plan"></div>
   </section>
 
@@ -175,8 +171,6 @@ a{color:var(--blue)}
     <label class="f" for="aTh">Lock confidence (%)</label><input id="aTh" type="number" min="55" max="95">
     <label class="f" for="aLate">Latest lock (minutes left)</label><input id="aLate" type="number" min="1" max="13">
     <label class="f" for="aEdge">Bot's odds must beat the price by (pts)</label><input id="aEdge" type="number" min="-20" max="50" step="0.5">
-    <label class="f" for="aMax">Max price to buy (¢)</label><input id="aMax" type="number" min="5" max="99">
-    <div class="small">Practice bets skip rounds where the pick costs more than this (99 = no cap, the default). It caps what you pay; it does not make the bot profitable (in testing, cheaper prices won less often and lost more per bet).</div>
     <label class="f" for="aStake">Practice bet size ($)</label><input id="aStake" type="number" min="1" max="500">
     <label class="f" for="aLoss">Daily loss limit, real money ($)</label><input id="aLoss" type="number" min="1" max="5000">
     <button id="saveAdv" style="margin-top:12px">Save settings</button>
@@ -192,10 +186,7 @@ a{color:var(--blue)}
     <label class="f" for="spStake">Start-pick practice bet ($)</label><input id="spStake" type="number" min="1" max="500">
     <button id="saveStart" style="margin-top:12px">Save start pick settings</button>
     <div class="msg" id="spMsg"></div>
-    <h3>Start limit order (tracking only)</h3>
-    <div class="small">Pretend only — no real orders. At each round's start pick, the bot imagines a $10 buy order waiting on that side at its odds minus 3¢ (kept between 35¢ and 65¢). It counts as filled only if Kalshi's price later drops at least 1¢ below that; if not filled by 8 minutes left, it's cancelled. Filled orders are held to the end with no fee.</div>
-    <div id="makerNow" class="small" style="margin-top:6px">—</div>
-    <div class="small" style="margin-top:10px">Selling is automatic (practice and bot bets): once a bet is up 10% or more after fees, the bot cashes out — unless its chart odds still say the round is heading its way (90%+). Then it keeps riding for more profit, and sells if the profit slips back to +10% or the odds drop below 90%. At 95%+ it holds to the end. It still sells early if its odds flip or a sudden move hits.</div>
+    <div class="small" style="margin-top:10px">Selling is automatic: the bot picks its own profit target each round (10–40%, higher when it is more sure), holds to the end when it is at least 80% sure, and sells early if its odds flip or a sudden move hits.</div>
     <div class="small" style="margin-top:6px"><a id="connectLink" href="#" target="_blank" rel="noopener">Connect or replace your Kalshi API key</a></div>
     <h3>Main pick backtest</h3>
     <div id="bt" class="small">Loading…</div>
@@ -248,12 +239,6 @@ async function loadCurrent() {
 }
 async function loadRounds() { try { S.rounds = await getJ('/rounds?limit=40'); renderRounds(); } catch (e) { $('rounds').innerHTML = `<li><span class="d">Could not load rounds: ${esc(e.message)}</span></li>`; } }
 async function loadBTC() { try { const j = await (await fetch(CB + '/products/BTC-USD/ticker', { cache: 'no-store' })).json(); S.btc = +j.price; S.btcTs = Date.now(); renderPrediction(); } catch {} }
-async function loadOdds() {
-  const t = S.cur && S.cur.ticker; if (!t || document.hidden) return;
-  try { const u = 'https://api.elections.kalshi.com/trade-api/v2/markets/' + t;
-    const j = await (await fetch(BOT + '/?url=' + encodeURIComponent(u), { cache: 'no-store' })).json(); const m = j && j.market;
-    if (m && m.ticker === t) { S.odds = { t, ya: +m.yes_ask_dollars, na: +m.no_ask_dollars, ts: Date.now() }; renderPrediction(); } } catch {}
-}
 async function loadCandles() {
   try { const a = await (await fetch(CB + '/products/BTC-USD/candles?granularity=60', { cache: 'no-store' })).json(); if (Array.isArray(a)) { S.candles = a.slice(0, 45).reverse(); drawChart(); } } catch {}
 }
@@ -272,8 +257,6 @@ function renderPrediction() {
   const strike = (r && r.strike) || (v && v.K) || (sp && sp.strike);
   $('target').textContent = strike ? usd(strike) : '—';
   $('btc').textContent = S.btc ? usd(S.btc) : '—';
-  { const o = S.odds && S.cur && S.odds.t === S.cur.ticker && Date.now() - S.odds.ts < 15000 ? S.odds : null, ya = o ? o.ya : v && v.ya, na = o ? o.na : v && v.na, f = x => (x > 0 && x < 1) ? `${Math.round(x * 100)}% · ${Math.round(x * 100)}¢ · ~${(1 / x).toFixed(2)}x` : '—';
-    $('kUp').textContent = f(ya); $('kDn').textContent = f(na); }
   if (strike && S.btc) { const d = S.btc - strike; $('btc').innerHTML = `${usd(S.btc)} <span class="${d >= 0 ? 'win' : 'loss'}" style="font-size:14px">${d >= 0 ? '+' : '−'}${usd(Math.abs(d), 0).slice(1)}</span>`; }
   const set = c && c.settings, th = set ? set.lockTh : 0.7, late = set ? set.latestLock : 5;
   if (r && r.pick) {
@@ -325,14 +308,10 @@ function renderRounds() {
       <div class="d">${graded ? 'Result: ' + sideWord(r.result) + ' · ' : ''}${exit}${lk}</div></div><div class="res">${res}</div></li>`;
   });
   $('rounds').innerHTML = items.join('') || '<li><span class="d">No rounds yet.</span></li>';
-  if (st.start) S.startStats = st.start; S.maker = j.maker || null; renderKalshi();
+  if (st.start) S.startStats = st.start; renderKalshi();
 }
 function renderKalshi() {
   if (!$('kalshiNow')) return;
-  const mk = S.maker;
-  if ($('makerNow')) $('makerNow').innerHTML = !mk ? 'No data yet.' : !mk.placed ? 'No orders yet.' :
-    `Placed ${mk.placed} · filled ${mk.filled}${mk.fillRate != null ? ' (' + pct(mk.fillRate) + ' fill rate)' : ''}${mk.resting ? ' · ' + mk.resting + ' waiting' : ''}` +
-    `<br>Of the filled ones: ${mk.wins} of ${mk.graded} won${mk.graded ? ' (' + pct(mk.winRate) + ')' : ''} · total ${mk.pnl >= 0 ? '+' : ''}${usd(mk.pnl)}${mk.avgPrice != null ? ' · avg price ' + cents(mk.avgPrice) : ''}`;
   const r = S.cur && S.cur.round, v = S.cur && S.cur.v2, sp = S.cur && S.cur.start, k = S.startStats;
   const now = r && r.pick ? `This round: ${sideWord(r.pick)} @ ${pct(r.p_lock)} (${r.conf === 'low' ? 'low confidence' : 'locked'}, from ${r.src === 'market' ? "Kalshi's price" : 'the BTC chart'}).` : v && v.pUp != null ? `This round: not locked yet, leaning ${v.pUp >= 0.5 ? 'UP' : 'DOWN'} ${pct(Math.max(v.pUp, 1 - v.pUp))}.` : 'This round: —';
   $('kalshiNow').innerHTML = esc(now) + (v && v.pMkt != null ? `<br>For comparison, Kalshi's price says UP ${pct(v.pMkt)}.` : '');
@@ -435,7 +414,7 @@ function renderCtl() {
   sw($('liveSw'), cfg.live); sw($('autoSw'), cfg.auto.on);
   if (document.activeElement !== $('autoAmt')) $('autoAmt').value = cfg.auto.stake;
   $('acct').textContent = c.connected ? `Kalshi connected${c.balance != null ? ' · balance ' + usd(c.balance) : ''} · today ${usd(c.today.realized)}` : 'Kalshi not connected (see Advanced)';
-  const a = { aTh: Math.round(cfg.pick.lockTh * 100), aLate: cfg.pick.latestLock, aEdge: +(cfg.pick.minEdge * 100).toFixed(1), aMax: Math.round((cfg.pick.maxAsk ?? 0.65) * 100), aStake: cfg.pick.paperStake, aLoss: cfg.dailyLoss };
+  const a = { aTh: Math.round(cfg.pick.lockTh * 100), aLate: cfg.pick.latestLock, aEdge: +(cfg.pick.minEdge * 100).toFixed(1), aStake: cfg.pick.paperStake, aLoss: cfg.dailyLoss };
   for (const [k, v] of Object.entries(a)) if (document.activeElement !== $(k)) $(k).value = v;
   const sp = cfg.start || {}; sw($('spOn'), sp.on !== false); sw($('kpSw'), !!cfg.pick.paper); sw($('midSw'), !!cfg.pick.useMid);
   const b = { spCut: +(50 + (sp.minConf ?? 0.03) * 100).toFixed(1), spMax: Math.round((sp.maxPrice ?? 0.6) * 100), spStake: sp.paperStake ?? 10 };
@@ -468,8 +447,6 @@ async function loadAdvanced() {
     $('bt').innerHTML = `<p>${esc(b.method)}.</p><p>Lock rule on chart odds (latest lock 5 min left):</p>
       <table><tr><th>Lock at</th><th>Right</th><th>Locked confident</th><th>Confident right</th><th>Avg lock</th><th>Avg price</th></tr>${sweep}</table>
       <p>$10 practice bets at 70% (real Kalshi ask, fees in):</p><table><tr><th>Rule</th><th>Bets</th><th>Right</th><th>Avg price</th><th>Per bet</th></tr>${pn}</table>
-      ${b.priceCapOOS ? `<p>Price cap / edge rules, out of sample (chosen on the first half, tested on the second): ${esc(b.priceCapOOS.verdict)}</p><table><tr><th>Rule</th><th>Bets</th><th>Right</th><th>Avg price</th><th>Per bet</th></tr>${b.priceCapOOS.rows.map(x => `<tr><td>${esc(x.filter)}, ${esc(x.exits)}</td><td>${x.bets}</td><td>${(x.acc * 100).toFixed(1)}%</td><td>${cents(x.avgPrice)}</td><td>${usd(x.perBet)}</td></tr>`).join('')}</table>` : ''}
-      ${b.exit10OOS ? `<p>Selling rules, out of sample (chosen on the first half, tested on the second): ${esc(b.exit10OOS.verdict)}</p><table><tr><th>Selling rule</th><th>Bets</th><th>Right</th><th>Per bet</th><th>Total</th></tr>${b.exit10OOS.rows.map(x => `<tr><td>${esc(x.exits)}</td><td>${x.bets}</td><td>${(x.acc * 100).toFixed(1)}%</td><td>${usd(x.perBet)}</td><td>${usd(x.total)}</td></tr>`).join('')}</table>` : ''}
       <p>Picking the favored side at a fixed time (coin flip = 50%):</p><table><tr><th>When</th><th>Chart model</th><th>Kalshi price</th></tr>${rows}</table>
       <p>${esc(b.pnl)}</p>`;
   } catch (e) { $('bt').textContent = 'Could not load: ' + e.message; }
@@ -510,7 +487,7 @@ function boot() {
   };
   $('autoSw').onclick = () => saveCfg({ auto: { on: !(S.ctl && S.ctl.cfg.auto.on) } }, 'autoMsg');
   $('saveAuto').onclick = () => saveCfg({ auto: { stake: +$('autoAmt').value } }, 'autoMsg');
-  $('saveAdv').onclick = () => saveCfg({ pick: { lockTh: +$('aTh').value / 100, latestLock: +$('aLate').value, minEdge: +$('aEdge').value / 100, maxAsk: +$('aMax').value / 100, paperStake: +$('aStake').value }, dailyLoss: +$('aLoss').value }, 'advMsg');
+  $('saveAdv').onclick = () => saveCfg({ pick: { lockTh: +$('aTh').value / 100, latestLock: +$('aLate').value, minEdge: +$('aEdge').value / 100, paperStake: +$('aStake').value }, dailyLoss: +$('aLoss').value }, 'advMsg');
   $('spOn').onclick = () => saveCfg({ start: { on: !(S.ctl && S.ctl.cfg.start && S.ctl.cfg.start.on !== false) } }, 'spMsg');
   $('kpSw').onclick = () => saveCfg({ pick: { paper: !(S.ctl && S.ctl.cfg.pick.paper) } }, 'advMsg');
   $('midSw').onclick = () => saveCfg({ pick: { useMid: !(S.ctl && S.ctl.cfg.pick.useMid) } }, 'advMsg');
@@ -520,7 +497,6 @@ function boot() {
   setInterval(renderTimer, 1000); renderTimer();
   setInterval(() => { loadCurrent(); if (document.querySelector('details.adv').open) { renderTech(); renderKalshi(); } }, 5000);
   setInterval(loadBTC, 3000);
-  setInterval(loadOdds, 2000);
   setInterval(() => { loadCandles(); }, 15000);
   setInterval(loadRounds, 30000);
   setInterval(() => ctlRefresh(true), 30000);
