@@ -188,6 +188,9 @@ a{color:var(--blue)}
     <label class="f" for="spStake">Start-pick practice bet ($)</label><input id="spStake" type="number" min="1" max="500">
     <button id="saveStart" style="margin-top:12px">Save start pick settings</button>
     <div class="msg" id="spMsg"></div>
+    <h3>Start limit order (tracking only)</h3>
+    <div class="small">Pretend only — no real orders. At each round's start pick, the bot imagines a $10 buy order waiting on that side at its odds minus 3¢ (kept between 35¢ and 65¢). It counts as filled only if Kalshi's price later drops at least 1¢ below that; if not filled by 8 minutes left, it's cancelled. Filled orders are held to the end with no fee.</div>
+    <div id="makerNow" class="small" style="margin-top:6px">—</div>
     <div class="small" style="margin-top:10px">Selling is automatic (practice and bot bets): once a bet is up 10% or more after fees, the bot cashes out — unless its chart odds still say the round is heading its way (90%+). Then it keeps riding for more profit, and sells if the profit slips back to +10% or the odds drop below 90%. At 95%+ it holds to the end. It still sells early if its odds flip or a sudden move hits.</div>
     <div class="small" style="margin-top:6px"><a id="connectLink" href="#" target="_blank" rel="noopener">Connect or replace your Kalshi API key</a></div>
     <h3>Main pick backtest</h3>
@@ -310,10 +313,14 @@ function renderRounds() {
       <div class="d">${graded ? 'Result: ' + sideWord(r.result) + ' · ' : ''}${exit}${lk}</div></div><div class="res">${res}</div></li>`;
   });
   $('rounds').innerHTML = items.join('') || '<li><span class="d">No rounds yet.</span></li>';
-  if (st.start) S.startStats = st.start; renderKalshi();
+  if (st.start) S.startStats = st.start; S.maker = j.maker || null; renderKalshi();
 }
 function renderKalshi() {
   if (!$('kalshiNow')) return;
+  const mk = S.maker;
+  if ($('makerNow')) $('makerNow').innerHTML = !mk ? 'No data yet.' : !mk.placed ? 'No orders yet.' :
+    `Placed ${mk.placed} · filled ${mk.filled}${mk.fillRate != null ? ' (' + pct(mk.fillRate) + ' fill rate)' : ''}${mk.resting ? ' · ' + mk.resting + ' waiting' : ''}` +
+    `<br>Of the filled ones: ${mk.wins} of ${mk.graded} won${mk.graded ? ' (' + pct(mk.winRate) + ')' : ''} · total ${mk.pnl >= 0 ? '+' : ''}${usd(mk.pnl)}${mk.avgPrice != null ? ' · avg price ' + cents(mk.avgPrice) : ''}`;
   const r = S.cur && S.cur.round, v = S.cur && S.cur.v2, sp = S.cur && S.cur.start, k = S.startStats;
   const now = r && r.pick ? `This round: ${sideWord(r.pick)} @ ${pct(r.p_lock)} (${r.conf === 'low' ? 'low confidence' : 'locked'}, from ${r.src === 'market' ? "Kalshi's price" : 'the BTC chart'}).` : v && v.pUp != null ? `This round: not locked yet, leaning ${v.pUp >= 0.5 ? 'UP' : 'DOWN'} ${pct(Math.max(v.pUp, 1 - v.pUp))}.` : 'This round: —';
   $('kalshiNow').innerHTML = esc(now) + (v && v.pMkt != null ? `<br>For comparison, Kalshi's price says UP ${pct(v.pMkt)}.` : '');
