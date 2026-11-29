@@ -72,6 +72,7 @@ pre{background:#0a0e15;border:1px solid var(--line);border-radius:8px;padding:10
 .checks li{padding:3px 0}
 .small{font-size:12px}
 .flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card h2{flex-wrap:wrap}#ctlPill{white-space:normal}
 footer{grid-column:span 12;color:var(--dim);font-size:11.5px;text-align:center;padding-top:6px}
 </style>
 </head>
@@ -148,6 +149,52 @@ footer{grid-column:span 12;color:var(--dim);font-size:11.5px;text-align:center;p
     <div id="trStatus" class="small mute"></div>
     <div class="tablewrap" id="trTable"></div>
     <div class="tablewrap" id="calTable" style="margin-top:10px"></div>
+  </section>
+
+  <!-- AUTO-BET CONTROLS -->
+  <section class="card c12" id="ctlCard">
+    <h2>Auto-bet controls <span id="ctlPill" class="pill"><span class="dot"></span>…</span></h2>
+    <div id="ctlLocked">
+      <p class="small mute">Enter your bot PIN to change settings. Real bets only happen when the switch is ON, Kalshi is connected, and the bet passes every limit below.</p>
+      <div class="flex"><input id="ctlPin" type="password" inputmode="numeric" placeholder="Bot PIN" style="max-width:160px" autocomplete="off"><button id="ctlUnlock">Unlock</button></div>
+      <div id="ctlMsg0" class="small" style="margin-top:6px"></div>
+    </div>
+    <div id="ctlOpen" style="display:none">
+      <div class="kv" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+        <div><label>Kalshi</label><b id="ctlConn">—</b></div>
+        <div><label>Balance</label><b id="ctlBal">—</b></div>
+        <div><label>Today (realized)</label><b id="ctlToday">—</b></div>
+        <div><label>Open at risk</label><b id="ctlRisk">—</b></div>
+        <div><label>All-time live P&amp;L</label><b id="ctlTot">—</b></div>
+      </div>
+      <div class="flex" style="margin:14px 0 6px">
+        <button id="ctlToggle" style="font-weight:800;padding:12px 18px">—</button>
+        <button id="ctlLock" class="small">Lock</button>
+      </div>
+      <div class="kv" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:8px">
+        <div><label for="cStake">Amount per bet ($)</label><input id="cStake" type="number" min="1" max="500" step="1"></div>
+        <div><label for="cMax">Most it will pay per contract (¢)</label><input id="cMax" type="number" min="5" max="99" step="1"></div>
+        <div><label for="cMin">Least it will pay per contract (¢)</label><input id="cMin" type="number" min="1" max="95" step="1"></div>
+        <div><label for="cLoss">Daily loss limit ($)</label><input id="cLoss" type="number" min="1" max="5000" step="1"></div>
+        <div style="grid-column:1/-1"><label for="cRule">Buying rule</label><select id="cRule" style="width:100%"></select></div>
+      </div>
+      <div class="flex" style="margin-top:10px"><button id="ctlSave">Save settings</button><span id="ctlMsg" class="small"></span></div>
+      <details style="margin-top:10px"><summary>Kalshi API key</summary>
+        <p class="small mute">Create a key in Kalshi (Account &gt; API Keys) with trading permission only, then paste it here. It's checked with Kalshi and stored encrypted on your Cloudflare Worker. This page never stores it.</p>
+        <input id="kId" placeholder="Key ID" autocomplete="off"><textarea id="kPem" placeholder="-----BEGIN ... PRIVATE KEY-----" style="width:100%;height:110px;margin-top:6px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;font:12px var(--mono)"></textarea>
+        <div class="flex" style="margin-top:6px"><button id="kConnect">Connect key</button><button id="kDisconnect" class="small">Disconnect</button></div>
+      </details>
+      <div class="tablewrap" id="liveTrades" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <!-- PRACTICE BOT -->
+  <section class="card c12">
+    <h2>Practice bot · paper trading 24/7 <span class="small mute" id="botUpdated"></span></h2>
+    <div id="botStatus" class="small mute">Loading the bot's results…</div>
+    <div class="tablewrap" id="botRules"></div>
+    <div class="tablewrap" id="botAcc" style="margin-top:10px"></div>
+    <details><summary>Recent practice trades</summary><div class="tablewrap" id="botTrades"></div></details>
   </section>
 
   <!-- RECENT PREDICTIONS -->
@@ -645,10 +692,13 @@ async function runBacktest() {
     for (const k of ['zscaled', 'calibrated']) if (res[k].logloss < res[best].logloss - 0.002) best = k;
     // Refit the chosen model on all (past) data for live use
     const all = [...trR, ...teR];
+    // Live bias: BRTI vs Coinbase drifts, so use the most recent 48 settled markets (~12h) for the live proxy
+    const recentDiffs = []; for (const m of mkts.slice(-48)) { const c = cmap.get(m.close / 1000 - 60); if (c && m.expVal) recentDiffs.push(m.expVal - ESTIMATORS[est](c)); }
+    const liveOffset = recentDiffs.length >= 12 ? median(recentDiffs) : offset;
     const wAll = best === 'diffusion' ? null : fitLogistic(all.map(r => DESIGNS[best](r.f)), all.map(r => r.y));
-    S.model = { kind: best, w: wAll, offset, est, calibrated: true,
+    S.model = { kind: best, w: wAll, offset: liveOffset, est, calibrated: true,
       note: `${MODEL_NAMES[best]} (best out-of-sample log loss)` };
-    S.backtest = { tiers: tiersFor(best), n, nTrain, nTest: test.length, samplesTrain: trR.length, samplesTest: teR.length, res, byCp, est, estErr, offset, proxyMAE, w: W, best,
+    S.backtest = { liveOffset, tiers: tiersFor(best), n, nTrain, nTest: test.length, samplesTrain: trR.length, samplesTest: teR.length, res, byCp, est, estErr, offset, proxyMAE, w: W, best,
       from: mkts[0].close, to: mkts[n - 1].close, upRate: mkts.filter(m => m.result === 'yes').length / n, testFrom: test[0].close };
     renderBacktest();
   } catch (e) {
@@ -941,7 +991,7 @@ function renderBacktest() {
     <tr><td>Coin flip (50%)</td><td>${sc(r.base, 'acc')}</td><td>${sc(r.base, 'brier')}</td><td>${sc(r.base, 'logloss')}</td></tr>
     ${['diffusion', 'zscaled', 'calibrated'].map(k => `<tr><td>${MODEL_NAMES[k]}${k === b.best ? ' <span class="tag y">live</span>' : ''}</td><td>${sc(r[k], 'acc')}</td><td>${sc(r[k], 'brier')}</td><td>${sc(r[k], 'logloss')}</td></tr>`).join('')}</table>`;
   $('btByCp').innerHTML = `<table><tr><th>Live model by checkpoint</th><th>n</th><th>Accuracy</th><th>Brier</th><th>Log loss</th></tr>${b.byCp.map(c => { const x = c[b.best]; return `<tr><td>T−${c.mins}m</td><td>${x ? x.n : 0}</td><td>${sc(x, 'acc')}</td><td>${sc(x, 'brier')}</td><td>${sc(x, 'logloss')}</td></tr>`; }).join('')}</table>`;
-  $('btProxy').innerHTML = `BRTI proxy: Coinbase 1-min <b>${b.est}</b> + ${fmtSigned(b.offset, 2, '$')} bias (learned on train). Out-of-sample error vs Kalshi's official settlement values: mean absolute <b>${fmtUsd(b.proxyMAE)}</b>. Backtest uses 1-minute data, so it approximates the second-level live engine; every feature is read through a point-in-time guard (${S.audit.lookaheadChecks.toLocaleString()} reads, ${S.audit.lookaheadViolations} lookahead violations).`;
+  $('btProxy').innerHTML = `BRTI proxy: Coinbase 1-min <b>${b.est}</b> with a ${fmtSigned(b.offset, 2, "$")} bias (learned on train; live engine uses the last 12h: ${fmtSigned(b.liveOffset, 2, '$')}). Out-of-sample error vs Kalshi's official settlement values: mean absolute <b>${fmtUsd(b.proxyMAE)}</b>. Backtest uses 1-minute data, so it approximates the second-level live engine; every feature is read through a point-in-time guard (${S.audit.lookaheadChecks.toLocaleString()} reads, ${S.audit.lookaheadViolations} lookahead violations).`;
 }
 function trackStats() {
   const recs = Object.values(S.log).filter(r => r.result === 'yes' || r.result === 'no');
@@ -983,6 +1033,86 @@ function exportCSV() {
 }
 
 /* =====================================================================
+   PRACTICE BOT (runs on the Cloudflare Worker every minute, paper only)
+   ===================================================================== */
+const BOT = DEFAULT_PROXY.split('/?')[0];
+async function refreshBot() {
+  try {
+    const [s, t] = await Promise.all([fetchJSON(BOT + '/paper/summary', 10000), fetchJSON(BOT + '/paper/trades', 10000)]);
+    const since = s.since ? fmtDT(s.since) : '—';
+    const anySettled = s.rules.some(r => r.settled);
+    $('botStatus').innerHTML = `Paper mode: no real money. Every minute, the bot runs the same model on your Cloudflare Worker and makes a pretend $${s.stake} trade under each rule when the model's chance beats Kalshi's ask price after Kalshi's taker fee. Each trade is held to settlement and scored against the official result. Running since ${since}.${anySettled ? '' : ' No trades have settled yet.'}`;
+    const rows = [...s.rules].sort((a, b) => b.pnl - a.pnl);
+    $('botRules').innerHTML = `<table><tr><th>Buying rule</th><th>Settled</th><th>Win rate</th><th>Staked</th><th>Profit</th><th>ROI</th><th>Open</th></tr>${rows.map(r => `<tr><td>${esc(r.label)}</td><td>${r.settled}</td><td>${r.settled ? fmtPct(r.wins / r.settled) : '—'}</td><td>${fmtUsd(r.staked)}</td><td class="${r.pnl >= 0 ? 'up' : 'down'}">${r.settled ? fmtSigned(r.pnl, 2, '$') : '—'}</td><td>${r.staked ? fmtSigned(r.pnl / r.staked * 100, 1) + '%' : '—'}</td><td>${r.open}</td></tr>`).join('')}</table>`;
+    $('botAcc').innerHTML = s.accuracy.length ? `<table><tr><th>Bot predictions (24/7)</th><th>n</th><th>Accuracy</th><th>Brier (model)</th><th>Brier (Kalshi price)</th></tr>${s.accuracy.map(a => `<tr><td>T−${a.cp >= 60 ? a.cp / 60 + 'm' : a.cp + 's'}</td><td>${a.n}</td><td>${fmtPct(a.hits / a.n)}</td><td>${a.brier.toFixed(4)}</td><td>${a.mkt_brier != null ? a.mkt_brier.toFixed(4) : '—'}</td></tr>`).join('')}</table>` : '';
+    $('botTrades').innerHTML = t.trades.length ? `<table><tr><th>Market close</th><th>Rule</th><th>Side</th><th>Price</th><th>Model</th><th>Edge</th><th>Cost</th><th>Result</th></tr>${t.trades.slice(0, 30).map(x => `<tr><td>${fmtDT(tickerCloseMs(x.ticker))}</td><td>${esc(x.rule)}</td><td>${x.side === 'yes' ? '<span class="tag y">UP</span>' : '<span class="tag n">DOWN</span>'}</td><td>${(x.price * 100).toFixed(1)}¢</td><td>${fmtPct(x.p)}</td><td>${(x.edge * 100).toFixed(1)} pts</td><td>${fmtUsd(x.cost)}</td><td>${x.result ? `<span class="${x.pnl >= 0 ? 'up' : 'down'}">${fmtSigned(x.pnl, 2, '$')}</span>` : '<span class="tag p">open</span>'}</td></tr>`).join('')}</table>` : '<span class="small mute">No practice trades yet.</span>';
+    $('botUpdated').textContent = 'updated ' + fmtTime(nowMs());
+  } catch (e) { $('botStatus').innerHTML = `<span class="warnc">Couldn't reach the practice bot (${esc(e.message)}). It keeps running on Cloudflare; this panel will retry.</span>`; }
+}
+
+
+/* =====================================================================
+   AUTO-BET CONTROLS (talks to the Worker; PIN-protected)
+   ===================================================================== */
+const PINKEY = 'kbtc15_pin';
+let CTL = null;
+async function botCall(path, body) {
+  const r = await fetch(BOT + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-bot-pin': localStorage.getItem(PINKEY) || '' }, body: JSON.stringify(body || {}) });
+  const j = await r.json().catch(() => ({ error: 'Bad response from bot' }));
+  if (!r.ok || j.error) { const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+async function refreshPill() {
+  try { const j = await fetchJSON(BOT + '/bot/public', 8000); const el = $('ctlPill');
+    el.className = 'pill ' + (j.live ? 'ok' : 'warn'); el.innerHTML = `<span class="dot"></span>${j.live ? 'AUTO-BETS ON' : 'Auto-bets off'} · ${j.connected ? 'Kalshi connected' : 'Kalshi not connected'}`;
+  } catch {}
+}
+function renderCtl(j) {
+  CTL = j; $('ctlLocked').style.display = 'none'; $('ctlOpen').style.display = '';
+  const c = j.cfg;
+  $('ctlConn').innerHTML = j.connected ? `<span class="up">Connected</span> <span class="small mute">key …${esc(j.keyIdTail)}</span>` : '<span class="warnc">Not connected</span>';
+  $('ctlBal').textContent = j.balance != null ? fmtUsd(j.balance) : (j.balErr ? 'error' : '—');
+  $('ctlToday').innerHTML = `<span class="${j.today.realized >= 0 ? 'up' : 'down'}">${fmtSigned(j.today.realized, 2, '$')}</span>`;
+  $('ctlRisk').textContent = fmtUsd(j.today.openCost);
+  $('ctlTot').innerHTML = j.totals && j.totals.n ? `<span class="${j.totals.pnl >= 0 ? 'up' : 'down'}">${fmtSigned(j.totals.pnl, 2, '$')}</span> <span class="small mute">${j.totals.w}/${j.totals.n} won</span>` : '—';
+  const t = $('ctlToggle'); t.textContent = c.live ? 'AUTO-BETS ON · tap to stop' : 'Auto-bets OFF · tap to start';
+  t.style.background = c.live ? '#0d2a1e' : ''; t.style.borderColor = c.live ? 'var(--up)' : '';
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#ctlOpen .kv')) return; // don't clobber typing
+  $('cStake').value = c.stake; $('cMax').value = Math.round(c.maxPrice * 100); $('cMin').value = Math.round(c.minPrice * 100); $('cLoss').value = c.dailyLoss;
+  $('cRule').innerHTML = j.rules.map(r => `<option value="${r.id}" ${r.id === c.rule ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
+  $('liveTrades').innerHTML = j.trades.length ? `<table><tr><th>Market close</th><th>Side</th><th>Filled</th><th>Price</th><th>Cost</th><th>Status</th><th>Result</th></tr>${j.trades.map(x => `<tr><td>${fmtDT(tickerCloseMs(x.ticker))}</td><td>${x.side === 'yes' ? '<span class="tag y">UP</span>' : '<span class="tag n">DOWN</span>'}</td><td>${x.fill ?? 0}/${x.req_count}</td><td>${x.price != null ? (x.price * 100).toFixed(1) + '¢' : '—'}</td><td>${fmtUsd(x.cost || 0)}</td><td class="small">${esc(x.status)}${x.err ? ' · ' + esc(x.err) : ''}</td><td>${x.result ? `<span class="${x.pnl >= 0 ? 'up' : 'down'}">${fmtSigned(x.pnl, 2, '$')}</span>` : '<span class="tag p">open</span>'}</td></tr>`).join('')}</table>` : '<span class="small mute">No real bets yet.</span>';
+}
+async function ctlRefresh(silent) {
+  if (!localStorage.getItem(PINKEY)) return;
+  try { renderCtl(await botCall('/bot/config', {})); }
+  catch (e) { if (e.status === 401 || e.status === 429) { localStorage.removeItem(PINKEY); $('ctlOpen').style.display = 'none'; $('ctlLocked').style.display = ''; $('ctlMsg0').innerHTML = `<span class="down">${esc(e.message)}</span>`; } else if (!silent) $('ctlMsg').innerHTML = `<span class="down">${esc(e.message)}</span>`; }
+  refreshPill();
+}
+function initControls() {
+  $('ctlUnlock').onclick = async () => { localStorage.setItem(PINKEY, $('ctlPin').value.trim()); $('ctlPin').value = ''; $('ctlMsg0').textContent = 'Checking…'; await ctlRefresh(); if (CTL) $('ctlMsg0').textContent = ''; };
+  $('ctlLock').onclick = () => { localStorage.removeItem(PINKEY); CTL = null; $('ctlOpen').style.display = 'none'; $('ctlLocked').style.display = ''; };
+  $('ctlToggle').onclick = async () => {
+    if (!CTL) return; const turnOn = !CTL.cfg.live;
+    if (turnOn && !confirm(`Turn ON real auto-bets?\\n\\nUp to ${fmtUsd(CTL.cfg.stake)} per bet, at most ${Math.round(CTL.cfg.maxPrice * 100)}¢ per contract, stopping for the day after ${fmtUsd(CTL.cfg.dailyLoss)} at risk or lost. Rule: ${(CTL.rules.find(r => r.id === CTL.cfg.rule) || {}).label}.\\n\\nPredictions are never certain. You can lose money.`)) return;
+    try { renderCtl(await botCall('/bot/config', { live: turnOn })); $('ctlMsg').innerHTML = `<span class="${turnOn ? 'up' : 'mute'}">${turnOn ? 'Auto-bets are ON.' : 'Auto-bets are OFF.'}</span>`; } catch (e) { $('ctlMsg').innerHTML = `<span class="down">${esc(e.message)}</span>`; }
+    refreshPill();
+  };
+  $('ctlSave').onclick = async () => {
+    try { renderCtl(await botCall('/bot/config', { stake: +$('cStake').value, maxPrice: +$('cMax').value / 100, minPrice: +$('cMin').value / 100, dailyLoss: +$('cLoss').value, rule: $('cRule').value })); $('ctlMsg').innerHTML = '<span class="up">Saved.</span>'; }
+    catch (e) { $('ctlMsg').innerHTML = `<span class="down">${esc(e.message)}</span>`; }
+  };
+  $('kConnect').onclick = async () => {
+    $('ctlMsg').textContent = 'Checking the key with Kalshi…';
+    try { renderCtl(await botCall('/bot/connect', { keyId: $('kId').value.trim(), pem: $('kPem').value })); $('kPem').value = ''; $('ctlMsg').innerHTML = '<span class="up">Kalshi connected.</span>'; }
+    catch (e) { $('ctlMsg').innerHTML = `<span class="down">${esc(e.message)}</span>`; }
+    refreshPill();
+  };
+  $('kDisconnect').onclick = async () => { if (!confirm('Disconnect Kalshi? Auto-bets will turn off.')) return; try { renderCtl(await botCall('/bot/disconnect', {})); } catch (e) { $('ctlMsg').innerHTML = `<span class="down">${esc(e.message)}</span>`; } refreshPill(); };
+  refreshPill(); ctlRefresh(true);
+  setInterval(() => { refreshPill(); ctlRefresh(true); }, 30000);
+}
+
+/* =====================================================================
    BOOT
    ===================================================================== */
 function boot() {
@@ -1002,7 +1132,9 @@ function boot() {
   setInterval(refreshLiveCandles, 15000);
   setInterval(resolveLog, 30000);
   setInterval(refreshSettledQuick, 5 * 60000);
-  $('buildInfo').textContent = 'Engine v1.1';
+  refreshBot(); setInterval(refreshBot, 60000);
+  initControls();
+  $('buildInfo').textContent = 'Engine v1.4';
 }
 window.KB = { S, CFG, Phi, settleDist, ewmaVol, makeFeatures, predictProb, fitLogistic, scores, tickerCloseMs, tickerForClose, marketTimes, computePrediction };
 boot();
