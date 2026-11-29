@@ -73,7 +73,7 @@ a{color:var(--blue)}
   <section class="card" aria-labelledby="hPred">
     <div class="label" id="hPred">Settlement prediction · this round</div>
     <div id="pick" class="pick wait">Waiting…</div>
-    <div class="sub" id="pickSub">The bot watches BTC against the target and locks UP or DOWN once its chart odds reach about 70% (usually ~10 min left), or at 5 min left at the latest. It never changes it.</div>
+    <div class="sub" id="pickSub">At the start of each round the bot reads the BTC chart (not Kalshi's price), picks UP or DOWN, and never changes it.</div>
     <div class="grid2">
       <div class="stat"><span>Target price</span><b id="target">—</b></div>
       <div class="stat"><span>BTC now</span><b id="btc">—</b></div>
@@ -98,7 +98,7 @@ a{color:var(--blue)}
 
   <!-- 4. Win counter -->
   <section class="card" aria-labelledby="hWins">
-    <div class="label" id="hWins">Pick record (graded by Kalshi's official result)</div>
+    <div class="label" id="hWins">Start-pick record (graded by Kalshi's official result)</div>
     <div class="counts">
       <div class="stat"><span>Wins</span><b class="win" id="wins">0</b></div>
       <div class="stat"><span>Losses</span><b class="loss" id="losses">0</b></div>
@@ -154,7 +154,7 @@ a{color:var(--blue)}
       <div class="row"><span>Auto-bet the bot's pick</span><button class="switch" id="autoSw" type="button">Off</button></div>
       <label class="f" for="autoAmt">Auto-bet amount ($)</label>
       <input id="autoAmt" type="number" min="1" max="500" step="1">
-      <div class="small" style="margin-top:6px">Real-money auto-bets follow the bot's main pick and need both switches on. The daily loss limit still applies.</div>
+      <div class="small" style="margin-top:6px">Real-money auto-bets follow the Kalshi-price lock (see Advanced), not the start pick, and need both switches on. The daily loss limit still applies.</div>
       <button id="saveAuto" style="margin-top:12px">Save auto-bet</button>
       <div class="msg" id="autoMsg"></div>
       <div class="row" style="margin-top:8px"><span class="small" id="acct">—</span><button class="switch" id="lockBtn" type="button">Lock</button></div>
@@ -164,10 +164,18 @@ a{color:var(--blue)}
   <!-- Advanced -->
   <details class="adv">
     <summary>Advanced</summary>
-    <h3>Main pick settings (PIN)</h3>
+    <h3>Start pick settings (PIN)</h3>
+    <div class="small">The start pick is made once at the round's open from chart statistics only. It practice-bets only when its confidence is at or above the cutoff and the price is at or below the cap.</div>
+    <div class="row"><span>Start pick on</span><button class="switch" id="spOn" type="button">On</button></div>
+    <label class="f" for="spCut">Practice-bet only when the pick is at least (%)</label><input id="spCut" type="number" min="50" max="80" step="0.5">
+    <label class="f" for="spMax">Highest price to pay (¢)</label><input id="spMax" type="number" min="5" max="95">
+    <label class="f" for="spStake">Start-pick practice bet ($)</label><input id="spStake" type="number" min="1" max="500">
+    <button id="saveStart" style="margin-top:12px">Save start pick settings</button>
+    <div class="msg" id="spMsg"></div>
+    <h3>Kalshi-price lock (old default)</h3>
     <div id="kalshiNow" class="small"></div>
-    <div class="row"><span>Practice bets on the main pick</span><button class="switch" id="kpSw" type="button">On</button></div>
-    <div class="small">Lock confidence: the bot locks the first moment (from 14 min left) its chart odds reach this. If never, it locks its favored side at the latest-lock time, marked low confidence.</div>
+    <div class="row"><span>Practice bets on the Kalshi-price lock</span><button class="switch" id="kpSw" type="button">Off</button></div>
+    <div class="small">Lock confidence: the bot locks the first minute (from 14 min left) its odds reach this. If never, it locks its favored side at the latest-lock time, marked low confidence.</div>
     <label class="f" for="aTh">Lock confidence (%)</label><input id="aTh" type="number" min="55" max="95">
     <label class="f" for="aLate">Latest lock (minutes left)</label><input id="aLate" type="number" min="1" max="13">
     <label class="f" for="aEdge">Bot's odds must beat the price by (pts)</label><input id="aEdge" type="number" min="-20" max="50" step="0.5">
@@ -175,23 +183,12 @@ a{color:var(--blue)}
     <label class="f" for="aLoss">Daily loss limit, real money ($)</label><input id="aLoss" type="number" min="1" max="5000">
     <button id="saveAdv" style="margin-top:12px">Save settings</button>
     <div class="msg" id="advMsg"></div>
-    <div class="row" style="margin-top:8px"><span>Use Kalshi's price for the odds instead of the chart</span><button class="switch" id="midSw" type="button">Off</button></div>
-    <div class="small">Off = odds come from the BTC chart only (price vs target and volatility). On = calibrated Kalshi mid when the book is tight.</div>
-    <h3>Start pick (made at the round's open)</h3>
-    <div id="startNow" class="small"></div>
-    <div class="small" style="margin-top:6px">Made once at the open from chart statistics only. Still recorded every round. It practice-bets only when its confidence is at or above the cutoff and the price is at or below the cap.</div>
-    <div class="row"><span>Start pick on</span><button class="switch" id="spOn" type="button">On</button></div>
-    <label class="f" for="spCut">Practice-bet only when the pick is at least (%)</label><input id="spCut" type="number" min="50" max="80" step="0.5">
-    <label class="f" for="spMax">Highest price to pay (¢)</label><input id="spMax" type="number" min="5" max="95">
-    <label class="f" for="spStake">Start-pick practice bet ($)</label><input id="spStake" type="number" min="1" max="500">
-    <button id="saveStart" style="margin-top:12px">Save start pick settings</button>
-    <div class="msg" id="spMsg"></div>
     <div class="small" style="margin-top:10px">Selling is automatic: the bot picks its own profit target each round (10–40%, higher when it is more sure), holds to the end when it is at least 80% sure, and sells early if its odds flip or a sudden move hits.</div>
     <div class="small" style="margin-top:6px"><a id="connectLink" href="#" target="_blank" rel="noopener">Connect or replace your Kalshi API key</a></div>
-    <h3>Main pick backtest</h3>
-    <div id="bt" class="small">Loading…</div>
     <h3>Start pick backtest</h3>
     <div id="btStart" class="small">Loading…</div>
+    <h3>Kalshi-price lock backtest</h3>
+    <div id="bt" class="small">Loading…</div>
     <h3>Live data</h3>
     <div id="tech" class="small"></div>
     <h3>Old practice rules</h3>
@@ -254,32 +251,26 @@ function renderStatus() {
 function renderPrediction() {
   const c = S.cur, sp = c && c.start, r = c && c.round, v = c && c.v2;
   const el = $('pick');
-  const strike = (r && r.strike) || (v && v.K) || (sp && sp.strike);
+  const strike = (sp && sp.strike) || (r && r.strike) || (v && v.K);
   $('target').textContent = strike ? usd(strike) : '—';
   $('btc').textContent = S.btc ? usd(S.btc) : '—';
   if (strike && S.btc) { const d = S.btc - strike; $('btc').innerHTML = `${usd(S.btc)} <span class="${d >= 0 ? 'win' : 'loss'}" style="font-size:14px">${d >= 0 ? '+' : '−'}${usd(Math.abs(d), 0).slice(1)}</span>`; }
-  const set = c && c.settings, th = set ? set.lockTh : 0.7, late = set ? set.latestLock : 5;
-  if (r && r.pick) {
-    const hi = r.conf !== 'low', mLeft = r.lock_tau != null ? Math.floor(r.lock_tau / 60) + ':' + String(r.lock_tau % 60).padStart(2, '0') : '—';
-    el.className = 'pick ' + (r.pick === 'yes' ? 'up' : 'down');
-    el.innerHTML = `${sideWord(r.pick)}<span class="badge ${hi ? 'hi' : 'low'}">${hi ? 'Locked · ' + pct(r.p_lock) : 'Low confidence · ' + pct(r.p_lock)}</span>`;
-    $('pickSub').textContent = `Locked with ${mLeft} left: ${sideWord(r.pick)} ${(r.p_lock * 100).toFixed(1)}% likely from the BTC chart (price vs target and volatility${r.src === 'market' ? ", using Kalshi's price" : ", not Kalshi's price"}).` +
-      (hi ? '' : ` It never reached ${pct(th)}, so it locked its favored side at ${late} min left.`) + ` Round ends ${ctTime(roundClose())} Central.`;
+  const st = c && c.settings && c.settings.start;
+  if (sp && sp.pick) {
+    const bet = sp.tier === 'bet';
+    el.className = 'pick ' + (sp.pick === 'yes' ? 'up' : 'down');
+    el.innerHTML = `${sideWord(sp.pick)}<span class="badge ${bet ? 'hi' : 'low'}">${bet ? 'Locked · bet tier' : 'Locked · watch only'}</span>`;
+    $('pickSub').textContent = `Locked at round start from the BTC chart: ${sideWord(sp.pick)} ${(sp.p_pick * 100).toFixed(1)}%${sp.late ? ' (bot checked late; pick uses the chart as of the open)' : ''}. Round ends ${ctTime(roundClose())} Central.` +
+      (bet ? '' : ` Below the ${st ? (50 + st.minConf * 100).toFixed(1) : '53'}% cutoff, so no practice bet.`);
     const parts = [];
-    if (r.bet_note) parts.push('Practice bet: ' + r.bet_note.replace(/^no bet: /, 'skipped — '));
-    if (r.decision) parts.push("Bot's plan: " + r.decision);
+    if (sp.bet_note) parts.push('Practice bet: ' + sp.bet_note.replace(/^no bet: /, 'skipped — '));
+    if (sp.decision) parts.push("Bot's plan: " + sp.decision);
     $('plan').innerHTML = parts.map(esc).join('<br>');
   } else {
     el.className = 'pick wait';
     const left = (roundClose() - Date.now()) / 1000;
-    if (v && v.pUp != null && left <= 14 * 60 + 5) {
-      const lean = v.pUp >= 0.5 ? 'UP' : 'DOWN', q = Math.max(v.pUp, 1 - v.pUp);
-      el.textContent = 'Watching…';
-      $('pickSub').textContent = `Leaning ${lean} ${pct(q)} right now. Locks when the chart odds reach ${pct(th)}, or at ${late} min left at the latest.`;
-    } else {
-      el.textContent = left > 14 * 60 ? 'Round starting…' : 'Waiting…';
-      $('pickSub').textContent = `The bot locks UP or DOWN once its chart odds reach ${pct(th)} (usually ~10 min left), or at ${late} min left at the latest.`;
-    }
+    el.textContent = left > 13 * 60 ? 'Round starting…' : 'Waiting…';
+    $('pickSub').textContent = st && st.on === false ? 'Start pick is switched off (Advanced).' : 'The bot makes its start pick from the BTC chart in the first minute of each round.';
     $('plan').textContent = '';
   }
 }
@@ -295,28 +286,25 @@ function renderRounds() {
   const j = S.rounds; if (!j) return; const st = j.stats;
   $('wins').textContent = st.wins; $('losses').textContent = st.losses; $('acc').textContent = st.graded ? pct(st.accuracy) : '—';
   $('streak').textContent = st.streak; $('best').textContent = st.bestStreak;
-  const mk = st.market, hc = st.highConf, lc = st.lowConf;
-  $('vs').innerHTML = st.graded ? `Locked ≥70%: ${hc.wins} of ${hc.n} right${hc.n ? ' (' + pct(hc.accuracy) + ')' : ''} · low confidence: ${lc.wins} of ${lc.n}${lc.n ? ' (' + pct(lc.accuracy) + ')' : ''}.` +
-    `<br>Kalshi's favorite at the same moment: ${mk.n ? pct(mk.accuracy) : '—'} (${mk.n} rounds)` + (mk.disagreements ? `; when they disagreed, the bot was right ${mk.botWonDisagreements} of ${mk.disagreements}.` : '.') +
-    `<br>Practice bets: ${st.paperBets.n} · total ${usd(st.paperBets.pnl)} · backtest expects a small loss per bet (the price usually matches the odds).` : 'No graded rounds yet.';
+  const mk = st.market, bt = st.betTier;
+  $('vs').innerHTML = st.graded ? `Start pick ${pct(st.accuracy)} vs the market's early favorite ${mk.n ? pct(mk.accuracy) : '—'} (${mk.n} rounds).` +
+    (mk.disagreements ? ` When they disagreed, the start pick was right ${mk.botWonDisagreements} of ${mk.disagreements}.` : '') +
+    `<br>Bet-tier picks: ${bt.wins} of ${bt.n} right${bt.n ? ' (' + pct(bt.accuracy) + ')' : ''} · needs about 54% at 50¢ to break even.` +
+    `<br>Practice bets: ${st.paperBets.n} · total ${usd(st.paperBets.pnl)}` : 'No graded rounds yet.';
   const items = j.rounds.filter(r => r.pick).slice(0, 15).map(r => {
-    const graded = r.result != null, ok = r.pick_win === 1, low = r.conf === 'low';
+    const graded = r.result != null, ok = r.pick_win === 1;
     const res = !graded ? '<span class="d">waiting</span>' : ok ? '<span class="win">✓ RIGHT</span>' : '<span class="loss">✗ WRONG</span>';
-    const lk = r.lock_tau != null ? ` · locked ${Math.round(r.lock_tau / 60)} min left` : '';
-    const exit = r.exit === 'no bet' ? 'no bet' + (r.bet ? ' (' + esc(r.bet.replace(/^no bet: /, '')) + ')' : '') : r.exit === 'open' ? `bet open @ ${cents(r.entry_price)}` : `bought @ ${cents(r.entry_price)} · ` + esc(r.exit) + (r.pnl != null ? ` · ${r.pnl >= 0 ? '+' : ''}${usd(r.pnl)}` : '');
-    return `<li class="${graded ? (ok ? 'good' : 'bad') : ''}"><div><div class="t">${ctTime(r.close_ts)} · picked <span class="${r.pick === 'yes' ? 'win' : 'loss'}">${sideWord(r.pick)}</span> ${r.p_lock != null ? pct(r.p_lock) : ''}${low ? ' <span class="badge low">low conf</span>' : ''}</div>
-      <div class="d">${graded ? 'Result: ' + sideWord(r.result) + ' · ' : ''}${exit}${lk}</div></div><div class="res">${res}</div></li>`;
+    const exit = r.exit === 'no bet' ? (r.tier === 'bet' ? 'no bet (' + esc((r.bet || '').replace(/^no bet: /, '')) + ')' : 'watch only') : r.exit === 'open' ? `bet open @ ${cents(r.entry_price)}` : `bought @ ${cents(r.entry_price)} · ` + esc(r.exit) + (r.pnl != null ? ` · ${r.pnl >= 0 ? '+' : ''}${usd(r.pnl)}` : '');
+    return `<li class="${graded ? (ok ? 'good' : 'bad') : ''}"><div><div class="t">${ctTime(r.close_ts)} · picked <span class="${r.pick === 'yes' ? 'win' : 'loss'}">${sideWord(r.pick)}</span> ${r.p_pick != null ? (r.p_pick * 100).toFixed(1) + '%' : ''}${r.tier === 'bet' ? '' : ' <span class="badge low">watch</span>'}</div>
+      <div class="d">${graded ? 'Result: ' + sideWord(r.result) + ' · ' : ''}${exit}</div></div><div class="res">${res}</div></li>`;
   });
   $('rounds').innerHTML = items.join('') || '<li><span class="d">No rounds yet.</span></li>';
-  if (st.start) S.startStats = st.start; renderKalshi();
+  const k = st.kalshi; if (k) S.kalshiStats = k; renderKalshi();
 }
 function renderKalshi() {
-  if (!$('kalshiNow')) return;
-  const r = S.cur && S.cur.round, v = S.cur && S.cur.v2, sp = S.cur && S.cur.start, k = S.startStats;
-  const now = r && r.pick ? `This round: ${sideWord(r.pick)} @ ${pct(r.p_lock)} (${r.conf === 'low' ? 'low confidence' : 'locked'}, from ${r.src === 'market' ? "Kalshi's price" : 'the BTC chart'}).` : v && v.pUp != null ? `This round: not locked yet, leaning ${v.pUp >= 0.5 ? 'UP' : 'DOWN'} ${pct(Math.max(v.pUp, 1 - v.pUp))}.` : 'This round: —';
-  $('kalshiNow').innerHTML = esc(now) + (v && v.pMkt != null ? `<br>For comparison, Kalshi's price says UP ${pct(v.pMkt)}.` : '');
-  $('startNow').innerHTML = (sp && sp.pick ? `This round: ${esc(sideWord(sp.pick))} ${(sp.p_pick * 100).toFixed(1)}% (${sp.tier === 'bet' ? 'bet tier' : 'watch only'})${sp.bet_note ? ' · ' + esc(sp.bet_note) : ''}.` : 'This round: —') +
-    (k ? `<br>Record: ${k.wins} of ${k.graded} right${k.graded ? ' (' + pct(k.accuracy) + ')' : ''} · bet tier ${k.betTier.wins} of ${k.betTier.n} · practice bets ${k.paperBets.n} · ${usd(k.paperBets.pnl)}` : '');
+  const k = S.kalshiStats, r = S.cur && S.cur.round, v = S.cur && S.cur.v2; if (!$('kalshiNow')) return;
+  const now = r && r.pick ? `This round: ${sideWord(r.pick)} @ ${pct(r.p_lock)} (${r.conf === 'low' ? 'low confidence' : 'locked'}, from ${r.src === 'market' ? "Kalshi's price" : 'price-gap model'}).` : v && v.pUp != null ? `This round: not locked yet, leaning ${v.pUp >= 0.5 ? 'UP' : 'DOWN'} ${pct(Math.max(v.pUp, 1 - v.pUp))}.` : 'This round: —';
+  $('kalshiNow').innerHTML = esc(now) + (k ? `<br>Record: ${k.wins} of ${k.graded} right${k.graded ? ' (' + pct(k.accuracy) + ')' : ''} · practice bets ${k.paperBets.n} · ${usd(k.paperBets.pnl)}` : '');
 }
 function drawChart() {
   const cv = $('chart'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 600, H = cv.clientHeight || 240;
@@ -348,7 +336,7 @@ function drawChart() {
 function curPrice(side) { const v = S.cur && S.cur.v2; if (!v) return null; return side === 'yes' ? v.ya : v.na; }
 function renderBetPanel() {
   if ($('open').classList.contains('hidden')) return;
-  const r = S.cur && S.cur.round;
+  const r = S.cur && S.cur.start;
   if (!S.sideTouched) S.side = r && r.pick ? r.pick : (S.side || 'yes');
   $('sUp').classList.toggle('on', S.side === 'yes'); $('sDown').classList.toggle('on', S.side === 'no');
   $('sideNote').textContent = r && r.pick ? `Bot's pick: ${sideWord(r.pick)}${S.side !== r.pick ? ' — you chose the other side' : ''}` : "Bot hasn't locked a pick yet.";
@@ -367,7 +355,7 @@ function renderBetPanel() {
 }
 function renderPositions() {
   const open = (S.cur && S.cur.open) || [];
-  $('posBox').innerHTML = open.map(p => `<div class="pos"><div><b>${p.mode === 'live' ? 'Real' : 'Practice'} ${p.source === 'start' ? 'start-pick bet' : p.source === 'bot' ? 'bot bet (main pick)' : 'bet'}: ${sideWord(p.side)}</b> · ${p.contracts} @ ${cents(p.price)} (cost ${usd(p.cost)})</div>
+  $('posBox').innerHTML = open.map(p => `<div class="pos"><div><b>${p.mode === 'live' ? 'Real' : 'Practice'} ${p.source === 'start' ? 'start-pick bet' : p.source === 'bot' ? 'Kalshi-lock bet' : 'bet'}: ${sideWord(p.side)}</b> · ${p.contracts} @ ${cents(p.price)} (cost ${usd(p.cost)})</div>
     <div class="small">Sell price now: ${cents(p.last_bid)}${p.target_pct != null ? ` · bot target +${Math.round(p.target_pct * 100)}%` : ''}</div>
     <button class="cash" data-id="${p.id}" style="margin-top:10px">Cash out</button></div>`).join('');
   $('posBox').querySelectorAll('button[data-id]').forEach(b => b.onclick = () => cashOut(+b.dataset.id));
@@ -416,7 +404,7 @@ function renderCtl() {
   $('acct').textContent = c.connected ? `Kalshi connected${c.balance != null ? ' · balance ' + usd(c.balance) : ''} · today ${usd(c.today.realized)}` : 'Kalshi not connected (see Advanced)';
   const a = { aTh: Math.round(cfg.pick.lockTh * 100), aLate: cfg.pick.latestLock, aEdge: +(cfg.pick.minEdge * 100).toFixed(1), aStake: cfg.pick.paperStake, aLoss: cfg.dailyLoss };
   for (const [k, v] of Object.entries(a)) if (document.activeElement !== $(k)) $(k).value = v;
-  const sp = cfg.start || {}; sw($('spOn'), sp.on !== false); sw($('kpSw'), !!cfg.pick.paper); sw($('midSw'), !!cfg.pick.useMid);
+  const sp = cfg.start || {}; sw($('spOn'), sp.on !== false); sw($('kpSw'), !!cfg.pick.paper);
   const b = { spCut: +(50 + (sp.minConf ?? 0.03) * 100).toFixed(1), spMax: Math.round((sp.maxPrice ?? 0.6) * 100), spStake: sp.paperStake ?? 10 };
   for (const [k, v] of Object.entries(b)) if (document.activeElement !== $(k)) $(k).value = v;
 }
@@ -441,14 +429,12 @@ async function loadAdvanced() {
   } catch (e) { $('btStart').textContent = 'Could not load: ' + e.message; }
   try {
     const m = await getJ('/model'), b = m.backtest, a = b.accuracyByMinutesLeft;
-    const rows = [14, 12, 10, 8, 6, 5, 3, 1].map(t => `<tr><td>${t} min left</td><td>${pct(a.distanceModel[t])}</td><td>${pct(a.kalshiMid_568rounds[t])}</td></tr>`).join('');
-    const sweep = (b.lockSweep_chartModel_latestT5 || []).map(s => `<tr><td>${pct(s.th)}</td><td>${(s.acc * 100).toFixed(1)}%</td><td>${pct(s.confidentShare)}</td><td>${(s.confidentAcc * 100).toFixed(1)}%</td><td>${s.avgLockMinLeft} min</td><td>${cents(s.avgPricePaid)}</td></tr>`).join('');
-    const pn = (b.pnlChartLock70 || []).map(x => `<tr><td>${esc(x.filter)}, ${esc(x.exits)}</td><td>${x.bets}</td><td>${(x.acc * 100).toFixed(1)}%</td><td>${cents(x.avgPrice)}</td><td>${usd(x.perBet)}</td></tr>`).join('');
-    $('bt').innerHTML = `<p>${esc(b.method)}.</p><p>Lock rule on chart odds (latest lock 5 min left):</p>
-      <table><tr><th>Lock at</th><th>Right</th><th>Locked confident</th><th>Confident right</th><th>Avg lock</th><th>Avg price</th></tr>${sweep}</table>
-      <p>$10 practice bets at 70% (real Kalshi ask, fees in):</p><table><tr><th>Rule</th><th>Bets</th><th>Right</th><th>Avg price</th><th>Per bet</th></tr>${pn}</table>
-      <p>Picking the favored side at a fixed time (coin flip = 50%):</p><table><tr><th>When</th><th>Chart model</th><th>Kalshi price</th></tr>${rows}</table>
-      <p>${esc(b.pnl)}</p>`;
+    const rows = [14, 12, 10, 8, 6, 5, 3, 1].map(t => `<tr><td>${t} min left</td><td>${pct(a.distanceModel[t])}</td><td>${pct(a.distancePlusTrend[t])}</td><td>${pct(a.kalshiMid_568rounds[t])}</td></tr>`).join('');
+    const sweep = b.lockSweep_kalshiMid_latestT5.map(s => `<tr><td>${pct(s.th)}</td><td>${pct(s.acc)}</td><td>${pct(s.confidentShare)}</td><td>${s.avgLockMinLeft} min</td><td>${cents(s.avgPricePaid)}</td></tr>`).join('');
+    $('bt').innerHTML = `<p>${esc(b.method)}.</p><p>Picking the favored side at a fixed time (coin flip = 50%):</p>
+      <table><tr><th>When</th><th>Price-gap model</th><th>+ trend</th><th>Kalshi price</th></tr>${rows}</table>
+      <p>Lock rule (latest lock 5 min left):</p><table><tr><th>Lock at</th><th>Accuracy</th><th>Locked confident</th><th>Avg lock</th><th>Avg price</th></tr>${sweep}</table>
+      <p>Earlier locks are cheaper but less accurate; the price you pay tracks the accuracy almost exactly.</p><p>${esc(b.pnl)}</p>`;
   } catch (e) { $('bt').textContent = 'Could not load: ' + e.message; }
   try {
     const s = await getJ('/paper/summary');
@@ -461,8 +447,8 @@ function renderTech() {
     <tr><td>Market</td><td>${esc(S.cur.ticker)}</td></tr>
     <tr><td>Settlement estimate (${esc(v.spotSrc)})</td><td>${usd(v.S)}</td></tr>
     <tr><td>Kalshi UP bid / ask</td><td>${cents(v.yb)} / ${cents(v.ya)}</td></tr>
-    <tr><td>Bot's UP odds (${v.src === 'market' ? 'from Kalshi price' : 'from the BTC chart'})</td><td>${pct(v.pUp)}</td></tr>
-    <tr><td>Kalshi-price UP odds (not used${v.src === 'market' ? '' : ' unless turned on'})</td><td>${pct(v.pMkt)}</td></tr>
+    <tr><td>Bot's UP odds (${v.src === 'market' ? 'from Kalshi price' : 'from price-gap model'})</td><td>${pct(v.pUp)}</td></tr>
+    <tr><td>Price-gap model UP odds</td><td>${pct(v.pDist)}</td></tr>
     ${S.cur.start ? `<tr><td>Start pick UP odds (chart only)</td><td>${(S.cur.start.p_up * 100).toFixed(1)}%</td></tr><tr><td>Start pick inputs</td><td style="white-space:normal">${esc(Object.entries(S.cur.start.feats || {}).map(([k, x]) => k + ' ' + x).join(', '))}</td></tr>` : ''}
     <tr><td>Last bot check</td><td>${ctTime(Math.max(S.cur.ts || 0, S.cur.polled || 0))}</td></tr></table>`;
 }
@@ -489,8 +475,7 @@ function boot() {
   $('saveAuto').onclick = () => saveCfg({ auto: { stake: +$('autoAmt').value } }, 'autoMsg');
   $('saveAdv').onclick = () => saveCfg({ pick: { lockTh: +$('aTh').value / 100, latestLock: +$('aLate').value, minEdge: +$('aEdge').value / 100, paperStake: +$('aStake').value }, dailyLoss: +$('aLoss').value }, 'advMsg');
   $('spOn').onclick = () => saveCfg({ start: { on: !(S.ctl && S.ctl.cfg.start && S.ctl.cfg.start.on !== false) } }, 'spMsg');
-  $('kpSw').onclick = () => saveCfg({ pick: { paper: !(S.ctl && S.ctl.cfg.pick.paper) } }, 'advMsg');
-  $('midSw').onclick = () => saveCfg({ pick: { useMid: !(S.ctl && S.ctl.cfg.pick.useMid) } }, 'advMsg');
+  $('kpSw').onclick = () => saveCfg({ pick: { paper: !(S.ctl && S.ctl.cfg.pick.paper) } }, 'spMsg');
   $('saveStart').onclick = () => saveCfg({ start: { minConf: Math.round((+$('spCut').value - 50) * 10) / 1000, maxPrice: +$('spMax').value / 100, paperStake: +$('spStake').value } }, 'spMsg');
   document.querySelector('details.adv').addEventListener('toggle', e => { if (e.target.open) { loadAdvanced(); renderTech(); } });
   loadCurrent(); loadRounds(); loadBTC(); loadCandles(); ctlRefresh(true);
