@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC 15m Late Entry Signal Desk</title>
+<style>
+:root{color-scheme:dark;--bg:#080b10;--card:#111722;--line:#253143;--muted:#91a0b5;--text:#eef3fb;--green:#23d18b;--red:#ff5d67;--yellow:#f6c85f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:760px;margin:auto;padding:16px 13px 35px}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{font-size:20px;margin:4px 0}.pill{border:1px solid var(--line);border-radius:99px;padding:6px 9px;color:var(--muted);font-size:11px;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:14px;margin:10px 0}.price{font-size:32px;font-weight:750;letter-spacing:-1px}.label{font-size:12px;color:var(--muted);margin-bottom:5px}.value{font-size:18px;font-weight:650}.small{font-size:12px;color:var(--muted);line-height:1.5}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.signal{background:#121923;border:1px solid var(--line);border-radius:15px;padding:17px;text-align:center;margin:10px 0}.signal h2{font-size:28px;margin:8px 0}.signal p{margin:6px 0;color:var(--muted)}
+.green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--yellow)}
+button{border:0;border-radius:10px;background:#273448;color:white;padding:12px;width:100%;font-weight:700}
+input{background:#080d14;border:1px solid var(--line);border-radius:10px;color:white;padding:12px;width:100%;font-size:16px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:9px;align-items:end}
+#chart{width:100%;height:175px;display:block;background:#090e15;border-radius:10px;margin-top:8px}
+ul{padding-left:20px;margin:8px 0;color:#cbd6e4}li{margin:5px 0}
+@media(max-width:440px){.price{font-size:28px}.card{padding:12px}.grid{gap:7px}}
+</style>
+</head>
+<body><main>
+<div class="top"><h1>BTC 15m Late-Entry Desk</h1><span class="pill" id="feed">Connecting…</span></div>
+<div class="card">
+<div class="label">BTC / USDT live</div><div class="price" id="price">—</div><div class="small" id="priceNote">Loading candles…</div>
+<canvas id="chart"></canvas>
+</div>
+<div class="grid">
+<div class="card"><div class="label">Current 15m round</div><div class="value" id="round">—</div></div>
+<div class="card"><div class="label">Elapsed</div><div class="value" id="elapsed">—</div><div class="small" id="window">Entry window opens at 5:00</div></div>
+<div class="card"><div class="label">Round start price</div><div class="value" id="roundOpen">—</div></div>
+<div class="card"><div class="label">BTC vs round start</div><div class="value" id="roundMove">—</div></div>
+</div>
+<div class="card">
+<div class="row"><div><div class="label">Contract entry price (¢)</div><input id="contract" type="number" min="1" max="99" placeholder="e.g. 58"></div><div><button id="analyze">CHECK CALL</button></div></div>
+<p class="small">Enter the Kalshi price you can actually buy at. The signal only considers entries at 60¢ or below. Contract quotes are not connected automatically.</p>
+</div>
+<div class="signal"><div class="label">STRATEGY CALL</div><h2 id="signal" class="yellow">WAIT</h2><p id="reason">Waiting for live candles…</p><p id="details">—</p></div>
+<div class="grid">
+<div class="card"><div class="label">Entry status</div><div class="value" id="entryStatus">WAIT</div></div>
+<div class="card"><div class="label">Profit target</div><div class="value">75¢+ sell target</div><div class="small">Target price, not guaranteed</div></div>
+</div>
+<div class="card"><div class="label">5-minute late-entry strategy</div><ul>
+<li>Do not call during the first 5 minutes of the 15-minute round.</li>
+<li>After 5:00, only consider contracts priced at 60¢ or less.</li>
+<li>Check 1-minute momentum, 5-minute direction, current round move, candle structure and volume.</li>
+<li>Signal only if multiple factors agree; otherwise NO TRADE.</li>
+<li>Trade idea target: exit at 75¢ or higher if reached; reassess if momentum flips.</li>
+</ul></div>
+<div class="card small"><b>Data & limitations:</b> Live BTC candles come from Binance public data, refreshed every 5 seconds. The screenshot you supplied (about $59,498, sharp selloff then bounce and rejection near $59,600) is treated as a past visual reference only—not live feed data. This is an experimental rule-based filter, not a verified profitable system or personalized financial advice. Paper-test and record all calls first.</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let candles=[],price=0,roundOpen=null;
+const qStart=()=>Math.floor(Date.now()/900000)*900000;
+const fmt=n=>n==null?"—":n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct=(a,b)=>b?((a-b)/b)*100:0;
+function clock(){
+ const now=Date.now(),start=qStart(),secs=Math.floor((now-start)/1000),mins=Math.floor(secs/60),rem=secs%60,end=start+900000;
+ $("round").textContent=new Date(start).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})+" – "+new Date(end).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+ $("elapsed").textContent=mins+":"+String(rem).padStart(2,"0");
+ $("window").textContent=secs<300?"Opens in "+Math.ceil((300-secs)/60)+" minute(s)":secs<840?"Entry window OPEN":"Late round — avoid new entry";
+ $("entryStatus").textContent=secs<300?"WAIT FOR 5:00":secs>=840?"ROUND TOO LATE":"ENTRY WINDOW OPEN";
+}
+async function update(){
+ try{
+ const res=await fetch("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=70");
+ const rows=await res.json();
+ candles=rows.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}));
+ price=candles.at(-1).c;
+ const start=qStart(),rC=candles.find(c=>c.t===start);
+ roundOpen=rC?.o ?? candles.filter(c=>c.t<start).at(-1)?.c ?? null;
+ $("price").textContent="$"+fmt(price);
+ $("priceNote").textContent="Binance BTCUSDT • refreshed "+new Date().toLocaleTimeString();
+ $("roundOpen").textContent=roundOpen?"$"+fmt(roundOpen):"Waiting for round candle";
+ const mv=pct(price,roundOpen);
+ $("roundMove").textContent=roundOpen?(mv>=0?"+":"")+mv.toFixed(3)+"%":"—";
+ $("roundMove").className="value "+(mv>0?"green":mv<0?"red":"");
+ $("feed").textContent="LIVE • 5s refresh";$("feed").className="pill green";
+ draw();if($("signal").textContent!=="WAIT")analyze(false);
+ }catch(e){$("feed").textContent="Feed error";$("feed").className="pill red";$("priceNote").textContent="Data connection failed. Retry shortly."}
+}
+function draw(){
+ const cv=$("chart"),ctx=cv.getContext("2d"),w=cv.clientWidth,h=cv.clientHeight,dpr=devicePixelRatio||1;
+ cv.width=w*dpr;cv.height=h*dpr;ctx.scale(dpr,dpr);
+ const data=candles.slice(-40);if(!data.length)return;
+ const min=Math.min(...data.map(c=>c.l)),max=Math.max(...data.map(c=>c.h)),pad=(max-min)*.08||1,lo=min-pad,hi=max+pad;
+ ctx.strokeStyle="#253143";for(let i=1;i<4;i++){const y=h*i/4;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+ const step=w/data.length,body=Math.max(2,step*.55);
+ data.forEach((c,i)=>{const x=i*step+step/2,y=v=>h-(v-lo)/(hi-lo)*h,up=c.c>=c.o;ctx.strokeStyle=ctx.fillStyle=up?"#23d18b":"#ff5d67";ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();ctx.fillRect(x-body/2,Math.min(y(c.o),y(c.c)),body,Math.max(2,Math.abs(y(c.c)-y(c.o))))});
+}
+function setCall(title,reason,detail){
+ $("signal").textContent=title;$("reason").textContent=reason;$("details").textContent=detail;
+ $("signal").className=title.includes("UP")?"green":title.includes("DOWN")?"red":"yellow";
+}
+function analyze(show=true){
+ if(candles.length<12||roundOpen==null)return;
+ const secs=(Date.now()-qStart())/1000,entry=+$("contract").value;
+ if(secs<300){setCall("WAIT","No calls before minute 5. Let the round develop.","Strategy timer has not opened.");return}
+ if(secs>=840){setCall("NO TRADE","Too late in the round for this entry strategy.","Avoid chasing late moves.");return}
+ if(!entry||entry>60){setCall("NO TRADE","Entry must be 60¢ or lower.","Price filter failed. Enter the actual contract price.");return}
+ const closed=candles.slice(0,-1),last=closed.at(-1),prev=closed.at(-2),five=closed.slice(-5),ten=closed.slice(-10);
+ if(five.length<5||ten.length<10)return;
+ const m1=pct(last.c,prev.c),m5=pct(five.at(-1).c,five[0].o),trend10=pct(ten.at(-1).c,ten[0].o),round=pct(price,roundOpen);
+ const avgVol=closed.slice(-11,-1).reduce((s,c)=>s+c.v,0)/10,vol=last.v>avgVol*1.1;
+ // Candle structure: latest close near candle extreme; avoids treating weak close as confirmation.
+ const range=Math.max(last.h-last.l,0.01),closePosition=(last.c-last.l)/range;
+ const bullCandle=last.c>last.o&&closePosition>.65, bearCandle=last.c<last.o&&closePosition<.35;
+ const upFlags=[m1>0,m5>0,trend10>0,round>0,vol,bullCandle].filter(Boolean).length;
+ const downFlags=[m1<0,m5<0,trend10<0,round<0,vol,bearCandle].filter(Boolean).length;
+ const upAligned=m1>0&&m5>0&&trend10>0&&round>0&&bullCandle;
+ const downAligned=m1<0&&m5<0&&trend10<0&&round<0&&bearCandle;
+ if(upAligned&&upFlags>=5)setCall("🟢 UP CALL","Bullish direction confirmed across the short-term checks.",`Rule score ${upFlags}/6 • 1m ${m1.toFixed(3)}% • 5m ${m5.toFixed(3)}% • 10m ${trend10.toFixed(3)}% • volume ${vol?"above average":"not confirmed"} • entry ${entry}¢`);
+ else if(downAligned&&downFlags>=5)setCall("🔴 DOWN CALL","Bearish direction confirmed across the short-term checks.",`Rule score ${downFlags}/6 • 1m ${m1.toFixed(3)}% • 5m ${m5.toFixed(3)}% • 10m ${trend10.toFixed(3)}% • volume ${vol?"above average":"not confirmed"} • entry ${entry}¢`);
+ else setCall("⚪ NO TRADE","Signals are mixed or candle confirmation is weak. Don't force a call.",`UP ${upFlags}/6 • DOWN ${downFlags}/6 • 1m ${m1.toFixed(3)}% • 5m ${m5.toFixed(3)}% • round ${round.toFixed(3)}% • volume ${vol?"confirmed":"not confirmed"}`);
+}
+$("analyze").onclick=()=>analyze(true);
+clock();update();setInterval(clock,1000);setInterval(update,5000);
+</script></body></html>
