@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1018">
+<title>BTC 15-Minute Pick</title>
+<style>
+:root{--bg:#0c1018;--card:#141a26;--line:#222b3c;--text:#eef2f8;--mute:#8f9ab0;--up:#22c983;--down:#ff5a72;--warn:#f5b13d;--blue:#5aa8ff}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:640px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-left)) 60px;display:flex;flex-direction:column;gap:18px}
+header{display:flex;justify-content:space-between;align-items:center;padding:4px 2px}
+header b{font-size:17px}
+.status{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}.dot.ok{background:var(--up)}.dot.bad{background:var(--down)}.dot.warn{background:var(--warn)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.label{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--mute);margin-bottom:10px}
+.pick{font-size:64px;font-weight:800;letter-spacing:-1px;line-height:1}
+.pick.up{color:var(--up)}.pick.down{color:var(--down)}.pick.wait{color:var(--mute);font-size:34px}
+.sub{color:var(--mute);margin-top:6px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;margin-left:8px;vertical-align:middle}
+.badge.low{background:#3a2c10;color:var(--warn)}.badge.hi{background:#0f3324;color:var(--up)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+.stat{background:#0f141e;border-radius:12px;padding:12px}
+.stat span{display:block;font-size:12px;color:var(--mute)}
+.stat b{font-size:20px;font-variant-numeric:tabular-nums}
+.timer{font-size:44px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.bar{height:8px;border-radius:99px;background:#0f141e;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;background:var(--blue);width:0;transition:width 1s linear}
+canvas{width:100%;height:240px;display:block}
+#chart{height:480px}
+.ta-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.ta-head .label{margin:0}
+.tfs{display:flex;gap:4px}.tfs button{width:auto;padding:4px 11px;font-size:13px;border-radius:8px}.tfs button.on{background:#26324a;border-color:var(--blue)}
+.ta-grid{display:grid;gap:18px}
+.mread .mr{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px}
+.mread .mr span{color:var(--mute);font-size:11.5px;letter-spacing:.6px}.mread .mr b{text-align:right;font-variant-numeric:tabular-nums}
+.mread .mr.col{display:block}.mread .mr.col div{margin-top:4px;line-height:1.4}.mread i.small{font-style:normal;font-weight:400}
+.cd{font-size:13px;color:var(--mute);margin-bottom:6px}.cd b{color:var(--text);font-size:18px;font-variant-numeric:tabular-nums;margin-left:4px}
+.alerts{list-style:none;padding:0;margin:0;font-size:12.5px}.alerts li{padding:5px 0;border-bottom:1px solid var(--line)}
+.disc{font-size:11.5px;color:var(--mute);margin-top:12px;line-height:1.4}
+@media(min-width:1000px){.ta-wrap{align-self:center;width:min(1120px,calc(100vw - 40px))}.ta-grid{grid-template-columns:minmax(0,1fr) 300px}#chart{height:540px}}
+.tcBadge{font-size:34px;font-weight:800;line-height:1.15;letter-spacing:-.5px}.tc-y{color:var(--warn)}
+details.mini{margin-top:12px}details.mini summary{cursor:pointer;color:var(--mute);font-size:13px}
+.chk{list-style:none;padding:0;margin:8px 0 0;font-size:13px;columns:2;column-gap:14px}.chk li{padding:2px 0}
+.hist{list-style:none;padding:0;margin:6px 0 0;font-size:13px}.hist li{padding:4px 0;border-bottom:1px solid var(--line)}
+.counts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.counts .stat b{font-size:26px}
+.win{color:var(--up)}.loss{color:var(--down)}
+.vs{margin-top:14px;color:var(--mute);font-size:14px}
+.rounds{list-style:none;margin:0;padding:0}
+.rounds li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 10px;border-radius:12px;margin-bottom:6px;background:#0f141e}
+.rounds li.bad{background:#2a1119;border:1px solid #5a1f2d}
+.rounds li.good{border:1px solid #173b2b}
+.rounds .t{font-weight:650}.rounds .d{font-size:13px;color:var(--mute)}
+.res{font-weight:800;font-size:14px;text-align:right;white-space:nowrap}
+label.f{display:block;font-size:13px;color:var(--mute);margin:14px 0 6px}
+input,select,button{font:inherit;color:var(--text);background:#0f141e;border:1px solid var(--line);border-radius:12px;padding:12px 14px;width:100%}
+button{cursor:pointer;font-weight:700}
+button.primary{background:var(--blue);border-color:var(--blue);color:#06101f}
+button.cash{background:var(--warn);border-color:var(--warn);color:#1d1404}
+button:disabled{opacity:.45;cursor:not-allowed}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{background:#0f141e}.seg button.on.up{background:var(--up);color:#04170e;border-color:var(--up)}.seg button.on.down{background:var(--down);color:#22050b;border-color:var(--down)}
+.seg button.on.mode{background:#26324a;border-color:var(--blue)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.switch{width:auto;padding:8px 16px}
+.switch.on{background:var(--up);color:#04170e;border-color:var(--up)}
+.msg{font-size:14px;margin-top:10px;min-height:1em}
+.msg.err{color:var(--down)}.msg.ok{color:var(--up)}
+.pos{background:#0f141e;border-radius:12px;padding:14px;margin-top:14px}
+details.adv{background:transparent;border:1px dashed var(--line);border-radius:18px;padding:14px 18px}
+details.adv summary{cursor:pointer;color:var(--mute);font-weight:600}
+details.adv h3{font-size:14px;margin:20px 0 8px;color:var(--mute);text-transform:uppercase;letter-spacing:.8px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:600}
+.small{font-size:13px;color:var(--mute)}
+.hidden{display:none}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:22px;max-width:360px;width:90%}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+a{color:var(--blue)}
+</style>
+</head>
+<body>
+<main>
+  <header><b>BTC 15-minute pick</b><span class="status"><span class="dot" id="dot"></span><span id="statusTxt">Connecting…</span></span></header>
+
+  <!-- 1. Prediction -->
+  <section class="card" aria-labelledby="hPred">
+    <div class="label" id="hPred">Settlement prediction · this round</div>
+    <div id="pick" class="pick wait">Waiting…</div>
+    <div class="sub" id="pickSub">The bot watches BTC against the target and locks UP or DOWN once its chart odds reach about 70% (usually ~10 min left), or at 5 min left at the latest. It never changes it.</div>
+    <div class="grid2">
+      <div class="stat"><span>Target price</span><b id="target">—</b></div>
+      <div class="stat"><span>BTC now</span><b id="btc">—</b></div>
+    </div>
+    <div class="grid2">
+      <div class="stat"><span>Kalshi Up</span><b id="kUp" class="win">—</b></div>
+      <div class="stat"><span>Kalshi Down</span><b id="kDn" class="loss">—</b></div>
+    </div>
+    <div class="stat" style="margin-top:8px"><span>Bot call: when to buy and cash out</span><b id="s9">—</b></div>
+    <div class="sub" id="plan"></div>
+  </section>
+
+  <!-- 1b. Trade call (server-side chart signal engine) -->
+  <section class="card" aria-labelledby="hTc">
+    <div class="label" id="hTc">Trade call · chart signal engine</div>
+    <div id="tcWait" class="sub">Signal engine starting…</div>
+    <div id="tcMain" class="hidden">
+      <div id="tcState" class="tcBadge">—</div>
+      <div class="sub"><b id="tcSideTxt">—</b> · <span id="tcLeft">—</span></div>
+      <div class="grid2">
+        <div class="stat"><span>Entry → now</span><b id="tcPx">—</b></div>
+        <div class="stat"><span>Profit per $10 stake</span><b id="tcPnl">—</b></div>
+      </div>
+      <div class="stat" style="margin-top:8px"><span>Targets</span><b id="tcTg" style="font-size:16px">—</b></div>
+      <div class="grid2" style="margin-top:8px">
+        <div class="stat"><span>Reward : risk</span><b id="tcRR">—</b></div>
+        <div class="stat"><span>Confidence</span><b id="tcConf">—</b></div>
+      </div>
+      <div class="sub" id="tcReason" style="margin-top:12px"></div>
+      <details class="mini"><summary id="tcChkSum">Checks</summary><ul class="chk" id="tcChk"></ul></details>
+      <div class="label" style="margin:14px 0 0">Last changes (Central)</div>
+      <ul class="hist" id="tcHist"></ul>
+      <div class="small" id="tcStats" style="margin-top:10px">Record: —</div>
+      <details class="mini"><summary>Win rate by confidence</summary><div id="tcConfTbl" style="margin-top:8px"></div></details>
+    </div>
+  </section>
+
+  <!-- 2. Time -->
+  <section class="card" aria-labelledby="hTime">
+    <div class="label" id="hTime">Time left</div>
+    <div class="timer" id="timer">--:--</div>
+    <div class="sub" id="ends">Round ends —</div>
+    <div class="bar"><i id="prog"></i></div>
+  </section>
+
+  <!-- 3. Chart -->
+  <section class="card ta-wrap" aria-labelledby="hChart">
+    <div class="ta-grid">
+      <div>
+        <div class="ta-head"><div class="label" id="hChart">BTC · <span id="tfLbl">1-minute</span> candles</div>
+          <div class="tfs" role="group" aria-label="Chart timeframe"><button class="on" data-tf="60">1m</button><button data-tf="300">5m</button><button data-tf="900">15m</button></div></div>
+        <canvas id="chart" width="600" height="480" role="img" aria-label="BTC candles with moving averages, VWAP, support and resistance, volume, RSI and MACD"></canvas>
+        <div class="small">Amber dashed = target price · blue shade = this round · grey bands = support/resistance · green/red bands = demand/supply · dotted = liquidity (EQH/EQL equal highs/lows, PDH/PDL previous day, PHH/PHL previous hour) · E/P/M/R = engulfing, pin bar, momentum, rejection candle · dot = doji.</div>
+      </div>
+      <aside class="mread" aria-labelledby="hRead">
+        <div class="label" id="hRead">Market read <span id="mrTf"></span></div>
+        <div class="cd">15-min candle closes in <b id="taCd">--:--</b></div>
+        <div id="mread"></div>
+        <div class="label" style="margin-top:14px">Other timeframes</div><div id="mtf"></div>
+        <div class="label" style="margin-top:14px">Alerts (Central)</div><ul id="taAlerts" class="alerts"></ul>
+        <div class="disc">Chart signals are technical-analysis rules, not the bot's tested prediction. Backtests found no edge from trend/momentum/volume/VWAP features alone.</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 4. Win counter -->
+  <section class="card" aria-labelledby="hWins">
+    <div class="label" id="hWins">Pick record (graded by Kalshi's official result)</div>
+    <div class="counts">
+      <div class="stat"><span>Wins</span><b class="win" id="wins">0</b></div>
+      <div class="stat"><span>Losses</span><b class="loss" id="losses">0</b></div>
+      <div class="stat"><span>Accuracy</span><b id="acc">—</b></div>
+    </div>
+    <div class="grid2">
+      <div class="stat"><span>Current win streak</span><b id="streak">0</b></div>
+      <div class="stat"><span>Best streak</span><b id="best">0</b></div>
+    </div>
+    <div class="vs" id="vs"></div>
+  </section>
+
+  <!-- 5. Recent rounds -->
+  <section class="card" aria-labelledby="hRounds">
+    <div class="label" id="hRounds">Recent rounds</div>
+    <ul class="rounds" id="rounds"><li><span class="d">Loading…</span></li></ul>
+  </section>
+
+  <!-- 6. My bet -->
+  <section class="card" aria-labelledby="hBet">
+    <div class="label" id="hBet">My bet</div>
+    <div id="locked">
+      <div class="small">Enter your PIN to place bets, cash out, or change auto-bet.</div>
+      <label class="f" for="pin">PIN</label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+      <button class="primary" id="unlock" style="margin-top:12px">Unlock</button>
+      <div class="msg" id="lockMsg"></div>
+    </div>
+    <div id="open" class="hidden">
+      <div class="seg" role="group" aria-label="Practice or real money">
+        <button class="mode on" id="mPaper" type="button">Practice</button>
+        <button class="mode" id="mLive" type="button">Real money</button>
+      </div>
+      <div class="small" id="modeNote" style="margin-top:6px"></div>
+      <label class="f">Side</label>
+      <div class="seg" role="group" aria-label="Side">
+        <button class="up" id="sUp" type="button">UP</button>
+        <button class="down" id="sDown" type="button">DOWN</button>
+      </div>
+      <div class="small" id="sideNote" style="margin-top:6px"></div>
+      <label class="f" for="amt">Amount ($)</label>
+      <input id="amt" type="number" min="1" max="500" step="1" value="10">
+      <label class="f" for="maxp">Max price per contract (¢)</label>
+      <input id="maxp" type="number" min="1" max="99" step="1" value="90">
+      <div class="small" id="betPreview" style="margin-top:6px"></div>
+      <button class="primary" id="place" style="margin-top:14px">Place bet</button>
+      <div class="msg" id="betMsg"></div>
+
+      <div id="posBox"></div>
+
+      <div style="margin-top:22px" class="label">Auto-bet</div>
+      <div class="row"><span>Real money allowed</span><button class="switch" id="liveSw" type="button">Off</button></div>
+      <div class="row"><span>Auto-bet the bot's pick</span><button class="switch" id="autoSw" type="button">Off</button></div>
+      <label class="f" for="autoAmt">Auto-bet amount ($)</label>
+      <input id="autoAmt" type="number" min="1" max="500" step="1">
+      <div class="small" style="margin-top:6px">Real-money auto-bets follow the bot's main pick and need both switches on. The daily loss limit still applies.</div>
+      <button id="saveAuto" style="margin-top:12px">Save auto-bet</button>
+      <div class="msg" id="autoMsg"></div>
+      <div class="row" style="margin-top:8px"><span class="small" id="acct">—</span><button class="switch" id="lockBtn" type="button">Lock</button></div>
+    </div>
+  </section>
+
+  <!-- Advanced -->
+  <details class="adv">
+    <summary>Advanced</summary>
+    <h3>Main pick settings (PIN)</h3>
+    <div id="kalshiNow" class="small"></div>
+    <div class="row"><span>Practice bets on the main pick</span><button class="switch" id="kpSw" type="button">On</button></div>
+    <div class="small">Lock confidence: the bot locks the first moment (from 14 min left) its chart odds reach this. If never, it locks its favored side at the latest-lock time, marked low confidence.</div>
+    <label class="f" for="aTh">Lock confidence (%)</label><input id="aTh" type="number" min="55" max="95">
+    <label class="f" for="aLate">Latest lock (minutes left)</label><input id="aLate" type="number" min="1" max="13">
+    <label class="f" for="aEdge">Bot's odds must beat the price by (pts)</label><input id="aEdge" type="number" min="-20" max="50" step="0.5">
+    <label class="f" for="aMax">Max price to buy (¢)</label><input id="aMax" type="number" min="5" max="99">
+    <div class="small">Practice bets skip rounds where the pick costs more than this (99 = no cap, the default). It caps what you pay; it does not make the bot profitable (in testing, cheaper prices won less often and lost more per bet).</div>
+    <label class="f" for="aStake">Practice bet size ($)</label><input id="aStake" type="number" min="1" max="500">
+    <label class="f" for="aLoss">Daily loss limit, real money ($)</label><input id="aLoss" type="number" min="1" max="5000">
+    <button id="saveAdv" style="margin-top:12px">Save settings</button>
+    <div class="msg" id="advMsg"></div>
+    <div class="row" style="margin-top:8px"><span>Use Kalshi's price for the odds instead of the chart</span><button class="switch" id="midSw" type="button">Off</button></div>
+    <div class="small">Off = odds come from the BTC chart only (price vs target and volatility). On = calibrated Kalshi mid when the book is tight.</div>
+    <h3>Start pick (made at the round's open)</h3>
+    <div id="startNow" class="small"></div>
+    <div class="small" style="margin-top:6px">Made once at the open from chart statistics only. Still recorded every round. It practice-bets only when its confidence is at or above the cutoff and the price is at or below the cap.</div>
+    <div class="row"><span>Start pick on</span><button class="switch" id="spOn" type="button">On</button></div>
+    <label class="f" for="spCut">Practice-bet only when the pick is at least (%)</label><input id="spCut" type="number" min="50" max="80" step="0.5">
+    <label class="f" for="spMax">Highest price to pay (¢)</label><input id="spMax" type="number" min="5" max="95">
+    <label class="f" for="spStake">Start-pick practice bet ($)</label><input id="spStake" type="number" min="1" max="500">
+    <button id="saveStart" style="margin-top:12px">Save start pick settings</button>
+    <div class="msg" id="spMsg"></div>
+    <h3>Start limit order (tracking only)</h3>
+    <div class="small">Pretend only — no real orders. At each round's start pick, the bot imagines a $10 buy order waiting on that side at its odds minus 3¢ (kept between 35¢ and 65¢). It counts as filled only if Kalshi's price later drops at least 1¢ below that; if not filled by 8 minutes left, it's cancelled. Filled orders are held to the end with no fee.</div>
+    <div id="makerNow" class="small" style="margin-top:6px">—</div>
+    <div class="small" style="margin-top:10px">Selling is automatic (practice and bot bets): once a bet is up 10% or more after fees, the bot cashes out — unless its chart odds still say the round is heading its way (90%+). Then it keeps riding for more profit, and sells if the profit slips back to +10% or the odds drop below 90%. At 95%+ it holds to the end. It still sells early if its odds flip or a sudden move hits.</div>
+    <div class="small" style="margin-top:6px"><a id="connectLink" href="#" target="_blank" rel="noopener">Connect or replace your Kalshi API key</a></div>
+    <h3>Main pick backtest</h3>
+    <div id="bt" class="small">Loading…</div>
+    <h3>Start pick backtest</h3>
+    <div id="btStart" class="small">Loading…</div>
+    <h3>Live data</h3>
+    <div id="tech" class="small"></div>
+    <h3>Old practice rules</h3>
+    <div id="legacy" class="small"></div>
+  </details>
+</main>
+
+<dialog id="dlg">
+  <div id="dlgBody"></div>
+  <div class="seg" style="margin-top:16px"><button id="dlgNo" type="button">Cancel</button><button class="cash" id="dlgYes" type="button">Confirm</button></div>
+</dialog>
+
+<script>
+'use strict';
+const BOT = 'https://kalshi-proxy.elijah-elamin05.workers.dev';
+const CB = 'https://api.exchange.coinbase.com';
+const PINKEY = 'kbtc15_pin';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const usd = (v, d = 2) => v == null || !isFinite(v) ? '—' : (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = v => v == null || !isFinite(v) ? '—' : Math.round(v * 100) + '%';
+const cents = v => v == null || !isFinite(v) ? '—' : Math.round(v * 100) + '¢';
+const CT = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' });
+const ctTime = ms => CT.format(new Date(ms));
+const sideWord = s => s === 'yes' ? 'UP' : s === 'no' ? 'DOWN' : '—';
+
+const S = { tfc: {}, tfSel: 60, ta: null, mtf: {}, tc: null, tcTs: 0, tcStats: null, cur: null, rounds: null, candles: [], btc: null, btcTs: 0, ctl: null, mode: 'paper', side: null, sideTouched: false };
+
+async function getJ(path) { const r = await fetch(BOT + path, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+async function post(path, body) {
+  const r = await fetch(BOT + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-bot-pin': localStorage.getItem(PINKEY) || '' }, body: JSON.stringify(body || {}) });
+  const j = await r.json().catch(() => ({ error: 'Bad response' }));
+  if (!r.ok || j.error) { const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+function roundClose() { // current round's end time
+  if (S.cur && S.cur.close_ts && S.cur.close_ts > Date.now()) return S.cur.close_ts;
+  const w = 900e3; return Math.ceil((Date.now() + 1) / w) * w;
+}
+
+/* ---------- data ---------- */
+async function loadCurrent() {
+  try { S.cur = await getJ('/current'); S.curTs = Date.now(); } catch (e) { S.curErr = e.message; }
+  renderPrediction(); renderStatus(); renderBetPanel();
+}
+async function loadRounds() { try { S.rounds = await getJ('/rounds?limit=40'); renderRounds(); } catch (e) { $('rounds').innerHTML = `<li><span class="d">Could not load rounds: ${esc(e.message)}</span></li>`; } }
+async function loadBTC() { try { const j = await (await fetch(CB + '/products/BTC-USD/ticker', { cache: 'no-store' })).json(); S.btc = +j.price; S.btcTs = Date.now(); renderPrediction(); } catch {} }
+async function loadOdds() {
+  const t = S.cur && S.cur.ticker; if (!t || document.hidden) return;
+  try { const u = 'https://api.elections.kalshi.com/trade-api/v2/markets/' + t;
+    const j = await (await fetch(BOT + '/?url=' + encodeURIComponent(u), { cache: 'no-store' })).json(); const m = j && j.market;
+    if (m && m.ticker === t) { S.odds = { t, ya: +m.yes_ask_dollars, na: +m.no_ask_dollars, ts: Date.now() }; renderPrediction(); } } catch {}
+}
+
+/* ---------- render ---------- */
+function renderStatus() {
+  const c = S.cur, dot = $('dot'), t = $('statusTxt');
+  if (!c) { dot.className = 'dot bad'; t.textContent = 'Bot not reachable'; return; }
+  const last = Math.max(c.ts || 0, c.polled || 0), age = (Date.now() - last) / 60000;
+  if (age > 3) { dot.className = 'dot warn'; t.textContent = `Bot last checked ${Math.round(age)} min ago`; }
+  else { dot.className = 'dot ok'; t.textContent = 'Bot running'; }
+}
+function renderPrediction() {
+  const c = S.cur, sp = c && c.start, r = c && c.round, v = c && c.v2;
+  const el = $('pick');
+  const strike = (r && r.strike) || (v && v.K) || (sp && sp.strike);
+  $('target').textContent = strike ? usd(strike) : '—';
+  $('btc').textContent = S.btc ? usd(S.btc) : '—';
+  { const o = S.odds && S.cur && S.odds.t === S.cur.ticker && Date.now() - S.odds.ts < 15000 ? S.odds : null, ya = o ? o.ya : v && v.ya, na = o ? o.na : v && v.na, f = x => (x > 0 && x < 1) ? `${Math.round(x * 100)}% · ${Math.round(x * 100)}¢ · ~${(1 / x).toFixed(2)}x` : '—';
+    $('kUp').textContent = f(ya); $('kDn').textContent = f(na); }
+  { const n = v && v.s9, e = $('s9'), sd = x => x === 'yes' ? 'UP' : 'DOWN';
+    if (!n) e.textContent = '—';
+    else if (n.waiting) e.innerHTML = `<span class="d">Waiting for 9:00 left</span>`;
+    else if (!n.call) e.innerHTML = `<span class="d">No call this round (${esc(String(n.note || '').replace(/^skip: /, ''))})</span>`;
+    else e.innerHTML = `BUY <span class="${n.side === 'yes' ? 'win' : 'loss'}">${sd(n.side)}</span> at ${Math.round(n.ask * 100)}¢ (up to 70¢) · cash out at ${Math.round(n.cash * 100)}¢` + (n.hit ? `<br><span class="win">CASH OUT NOW — bid hit ${Math.round(n.cash * 100)}¢${n.hitTs ? ' at ' + new Date(n.hitTs).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' }) : ''}</span>` : `<br><span class="d">Hold — cash-out call comes when the bid reaches ${Math.round(n.cash * 100)}¢</span>`); }
+  if (strike && S.btc) { const d = S.btc - strike; $('btc').innerHTML = `${usd(S.btc)} <span class="${d >= 0 ? 'win' : 'loss'}" style="font-size:14px">${d >= 0 ? '+' : '−'}${usd(Math.abs(d), 0).slice(1)}</span>`; }
+  const set = c && c.settings, th = set ? set.lockTh : 0.7, late = set ? set.latestLock : 5;
+  if (r && r.pick) {
+    const hi = r.conf !== 'low', mLeft = r.lock_tau != null ? Math.floor(r.lock_tau / 60) + ':' + String(r.lock_tau % 60).padStart(2, '0') : '—';
+    el.className = 'pick ' + (r.pick === 'yes' ? 'up' : 'down');
+    el.innerHTML = `${sideWord(r.pick)}<span class="badge ${hi ? 'hi' : 'low'}">${hi ? 'Locked · ' + pct(r.p_lock) : 'Low confidence · ' + pct(r.p_lock)}</span>`;
+    $('pickSub').textContent = `Locked with ${mLeft} left: ${sideWord(r.pick)} ${(r.p_lock * 100).toFixed(1)}% likely from the BTC chart (price vs target and volatility${r.src === 'market' ? ", using Kalshi's price" : ", not Kalshi's price"}).` +
+      (hi ? '' : ` It never reached ${pct(th)}, so it locked its favored side at ${late} min left.`) + ` Round ends ${ctTime(roundClose())} Central.`;
+    const parts = [];
+    if (r.bet_note) parts.push('Practice bet: ' + r.bet_note.replace(/^no bet: /, 'skipped — '));
+    if (r.decision) parts.push("Bot's plan: " + r.decision);
+    $('plan').innerHTML = parts.map(esc).join('<br>');
+  } else {
+    el.className = 'pick wait';
+    const left = (roundClose() - Date.now()) / 1000;
+    if (v && v.pUp != null && left <= 14 * 60 + 5) {
+      const lean = v.pUp >= 0.5 ? 'UP' : 'DOWN', q = Math.max(v.pUp, 1 - v.pUp);
+      el.textContent = 'Watching…';
+      $('pickSub').textContent = `Leaning ${lean} ${pct(q)} right now. Locks when the chart odds reach ${pct(th)}, or at ${late} min left at the latest.`;
+    } else {
+      el.textContent = left > 14 * 60 ? 'Round starting…' : 'Waiting…';
+      $('pickSub').textContent = `The bot locks UP or DOWN once its chart odds reach ${pct(th)} (usually ~10 min left), or at ${late} min left at the latest.`;
+    }
+    $('plan').textContent = '';
+  }
+}
+function renderTimer() {
+  const close = roundClose(), left = Math.max(0, close - Date.now());
+  const m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
+  $('timer').textContent = `${m}:${String(s).padStart(2, '0')}`;
+  $('ends').textContent = `Round ends ${ctTime(close)} Central`;
+  $('prog').style.width = (100 * (1 - left / 900e3)).toFixed(1) + '%';
+  if (left < 1000 && !S.refreshing) { S.refreshing = true; setTimeout(() => { S.refreshing = false; loadCurrent(); loadRounds(); }, 5000); }
+}
+function renderRounds() {
+  const j = S.rounds; if (!j) return; const st = j.stats;
+  $('wins').textContent = st.wins; $('losses').textContent = st.losses; $('acc').textContent = st.graded ? pct(st.accuracy) : '—';
+  $('streak').textContent = st.streak; $('best').textContent = st.bestStreak;
+  const mk = st.market, hc = st.highConf, lc = st.lowConf;
+  $('vs').innerHTML = st.graded ? `Locked ≥70%: ${hc.wins} of ${hc.n} right${hc.n ? ' (' + pct(hc.accuracy) + ')' : ''} · low confidence: ${lc.wins} of ${lc.n}${lc.n ? ' (' + pct(lc.accuracy) + ')' : ''}.` +
+    `<br>Kalshi's favorite at the same moment: ${mk.n ? pct(mk.accuracy) : '—'} (${mk.n} rounds)` + (mk.disagreements ? `; when they disagreed, the bot was right ${mk.botWonDisagreements} of ${mk.disagreements}.` : '.') +
+    `<br>Practice bets: ${st.paperBets.n} · total ${usd(st.paperBets.pnl)} · backtest expects a small loss per bet (the price usually matches the odds).` : 'No graded rounds yet.';
+  const items = j.rounds.filter(r => r.pick).slice(0, 15).map(r => {
+    const graded = r.result != null, ok = r.pick_win === 1, low = r.conf === 'low';
+    const res = !graded ? '<span class="d">waiting</span>' : ok ? '<span class="win">✓ RIGHT</span>' : '<span class="loss">✗ WRONG</span>';
+    const lk = r.lock_tau != null ? ` · locked ${Math.round(r.lock_tau / 60)} min left` : '';
+    const exit = r.exit === 'no bet' ? 'no bet' + (r.bet ? ' (' + esc(r.bet.replace(/^no bet: /, '')) + ')' : '') : r.exit === 'open' ? `bet open @ ${cents(r.entry_price)}` : `bought @ ${cents(r.entry_price)} · ` + esc(r.exit) + (r.pnl != null ? ` · ${r.pnl >= 0 ? '+' : ''}${usd(r.pnl)}` : '');
+    return `<li class="${graded ? (ok ? 'good' : 'bad') : ''}"><div><div class="t">${ctTime(r.close_ts)} · picked <span class="${r.pick === 'yes' ? 'win' : 'loss'}">${sideWord(r.pick)}</span> ${r.p_lock != null ? pct(r.p_lock) : ''}${low ? ' <span class="badge low">low conf</span>' : ''}</div>
+      <div class="d">${graded ? 'Result: ' + sideWord(r.result) + ' · ' : ''}${exit}${lk}</div></div><div class="res">${res}</div></li>`;
+  });
+  $('rounds').innerHTML = items.join('') || '<li><span class="d">No rounds yet.</span></li>';
+  if (st.start) S.startStats = st.start; S.maker = j.maker || null; renderKalshi();
+}
+function renderKalshi() {
+  if (!$('kalshiNow')) return;
+  const mk = S.maker;
+  if ($('makerNow')) $('makerNow').innerHTML = !mk ? 'No data yet.' : !mk.placed ? 'No orders yet.' :
+    `Placed ${mk.placed} · filled ${mk.filled}${mk.fillRate != null ? ' (' + pct(mk.fillRate) + ' fill rate)' : ''}${mk.resting ? ' · ' + mk.resting + ' waiting' : ''}` +
+    `<br>Of the filled ones: ${mk.wins} of ${mk.graded} won${mk.graded ? ' (' + pct(mk.winRate) + ')' : ''} · total ${mk.pnl >= 0 ? '+' : ''}${usd(mk.pnl)}${mk.avgPrice != null ? ' · avg price ' + cents(mk.avgPrice) : ''}`;
+  const r = S.cur && S.cur.round, v = S.cur && S.cur.v2, sp = S.cur && S.cur.start, k = S.startStats;
+  const now = r && r.pick ? `This round: ${sideWord(r.pick)} @ ${pct(r.p_lock)} (${r.conf === 'low' ? 'low confidence' : 'locked'}, from ${r.src === 'market' ? "Kalshi's price" : 'the BTC chart'}).` : v && v.pUp != null ? `This round: not locked yet, leaning ${v.pUp >= 0.5 ? 'UP' : 'DOWN'} ${pct(Math.max(v.pUp, 1 - v.pUp))}.` : 'This round: —';
+  $('kalshiNow').innerHTML = esc(now) + (v && v.pMkt != null ? `<br>For comparison, Kalshi's price says UP ${pct(v.pMkt)}.` : '');
+  $('startNow').innerHTML = (sp && sp.pick ? `This round: ${esc(sideWord(sp.pick))} ${(sp.p_pick * 100).toFixed(1)}% (${sp.tier === 'bet' ? 'bet tier' : 'watch only'})${sp.bet_note ? ' · ' + esc(sp.bet_note) : ''}.` : 'This round: —') +
+    (k ? `<br>Record: ${k.wins} of ${k.graded} right${k.graded ? ' (' + pct(k.accuracy) + ')' : ''} · bet tier ${k.betTier.wins} of ${k.betTier.n} · practice bets ${k.paperBets.n} · ${usd(k.paperBets.pnl)}` : '');
+}
+
+/* ==== TA START: technical-analysis math (pure functions, no DOM) ==== */
+const TA_K = 3; // fractal: bars on each side of a swing
+const taFin = v => v != null && isFinite(v);
+// Coinbase rows [time, low, high, open, close, volume], newest first -> objects oldest first
+function taPrep(rows) {
+  if (!Array.isArray(rows)) return [];
+  const m = new Map();
+  for (const r of rows) if (Array.isArray(r) && r.length >= 6 && r.slice(0, 6).every(taFin)) m.set(+r[0], { t: +r[0], l: +r[1], h: +r[2], o: +r[3], c: +r[4], v: +r[5] });
+  return [...m.values()].sort((a, b) => a.t - b.t);
+}
+// Aggregate candles into bigger buckets (used for 4h from 1h; Coinbase has no 4h)
+function taAgg(c, sec) {
+  const out = []; let cur = null;
+  for (const x of c || []) {
+    const b = Math.floor(x.t / sec) * sec;
+    if (!cur || cur.t !== b) { cur = { t: b, o: x.o, h: x.h, l: x.l, c: x.c, v: x.v }; out.push(cur); }
+    else { cur.h = Math.max(cur.h, x.h); cur.l = Math.min(cur.l, x.l); cur.c = x.c; cur.v += x.v; }
+  }
+  return out;
+}
+function taEma(vals, n) {
+  const out = new Array(vals.length).fill(null); if (vals.length < n) return out;
+  let e = 0; for (let i = 0; i < n; i++) e += vals[i]; e /= n; out[n - 1] = e;
+  const k = 2 / (n + 1); for (let i = n; i < vals.length; i++) { e = vals[i] * k + e * (1 - k); out[i] = e; }
+  return out;
+}
+function taEmaSparse(vals, n) { // EMA over an array that starts with nulls
+  const s = vals.findIndex(taFin), out = new Array(vals.length).fill(null); if (s < 0) return out;
+  const e = taEma(vals.slice(s), n); for (let i = 0; i < e.length; i++) out[s + i] = e[i]; return out;
+}
+function taPriorAvg(vals, n) { // average of the n bars BEFORE i
+  const out = new Array(vals.length).fill(null); let s = 0;
+  for (let i = 0; i < vals.length; i++) { if (i >= n) { out[i] = s / n; s -= vals[i - n]; } s += vals[i]; }
+  return out;
+}
+function taAtr(c, n = 14) {
+  const out = new Array(c.length).fill(null); if (c.length < n + 1) return out;
+  const tr = c.map((x, i) => i ? Math.max(x.h - x.l, Math.abs(x.h - c[i - 1].c), Math.abs(x.l - c[i - 1].c)) : x.h - x.l);
+  let a = 0; for (let i = 1; i <= n; i++) a += tr[i]; a /= n; out[n] = a;
+  for (let i = n + 1; i < c.length; i++) { a = (a * (n - 1) + tr[i]) / n; out[i] = a; }
+  return out;
+}
+function taRsi(cl, n = 14) {
+  const out = new Array(cl.length).fill(null); if (cl.length < n + 1) return out;
+  let g = 0, l = 0; for (let i = 1; i <= n; i++) { const d = cl[i] - cl[i - 1]; if (d > 0) g += d; else l -= d; } g /= n; l /= n;
+  const val = () => l === 0 ? (g === 0 ? 50 : 100) : 100 - 100 / (1 + g / l);
+  out[n] = val();
+  for (let i = n + 1; i < cl.length; i++) { const d = cl[i] - cl[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n; out[i] = val(); }
+  return out;
+}
+// Simple trend of a timeframe: EMA21 vs EMA50 and close vs EMA21
+function taTrend(c) {
+  if (!c || c.length < 50) return null;
+  const cl = c.map(x => x.c), e21 = taEma(cl, 21), e50 = taEma(cl, 50), i = cl.length - 1;
+  if (!taFin(e21[i]) || !taFin(e50[i])) return null;
+  if (e21[i] > e50[i] && cl[i] > e21[i]) return 'Up';
+  if (e21[i] < e50[i] && cl[i] < e21[i]) return 'Down';
+  return 'Flat';
+}
+// VWAP seed: volume-weighted sums from coarser candles that fall between UTC midnight and the first fine candle
+function taVwapSeed(coarse, firstT, sec) {
+  if (!coarse || !coarse.length || !taFin(firstT)) return null;
+  const day = Math.floor(firstT / 86400); let pv = 0, v = 0, n = 0;
+  for (const x of coarse) if (Math.floor(x.t / 86400) === day && x.t + sec <= firstT) { pv += (x.h + x.l + x.c) / 3 * x.v; v += x.v; n++; }
+  return n ? { day, pv, v } : null;
+}
+function taZones(levels, tol) { // cluster swing levels into S/R bands
+  const s = levels.filter(taFin).sort((a, b) => a - b), out = []; let cur = null;
+  for (const p of s) { if (cur && p - cur.lo <= tol) { cur.hi = p; cur.n++; cur.sum += p; } else { cur = { lo: p, hi: p, n: 1, sum: p }; out.push(cur); } }
+  return out.filter(z => z.n >= 2).map(z => ({ lo: z.lo, hi: z.hi, mid: z.sum / z.n, touches: z.n, major: z.n >= 3 }));
+}
+
+function computeTA(candles, opts = {}) {
+  const c = Array.isArray(candles) ? candles.filter(x => x && taFin(x.c)) : [], n = c.length;
+  const gran = opts.gran || 60, nowS = (opts.now || Date.now()) / 1000;
+  const R = { n, c, gran, swingsH: [], swingsL: [], labels: [], events: [], zones: [], sd: [], liq: [], patterns: [], spikes: [], alerts: [], lines: {}, read: {}, signal: null };
+  if (n < 2) { R.read = { note: 'Not enough candles yet' }; return R; }
+  const cl = c.map(x => x.c), vol = c.map(x => x.v);
+  R.e9 = taEma(cl, 9); R.e21 = taEma(cl, 21); R.e50 = taEma(cl, 50); R.e200 = taEma(cl, 200);
+  R.atr = taAtr(c, 14); R.rsi = taRsi(cl, 14); R.volAvg = taPriorAvg(vol, 20);
+  const e12 = taEma(cl, 12), e26 = taEma(cl, 26), macd = cl.map((_, i) => taFin(e12[i]) && taFin(e26[i]) ? e12[i] - e26[i] : null);
+  const sig = taEmaSparse(macd, 9); R.macd = macd; R.macdSig = sig; R.hist = macd.map((m, i) => taFin(m) && taFin(sig[i]) ? m - sig[i] : null);
+  R.cross = []; for (let i = 1; i < n; i++) if (taFin(R.hist[i]) && taFin(R.hist[i - 1]) && Math.sign(R.hist[i]) !== Math.sign(R.hist[i - 1]) && R.hist[i] !== 0) R.cross.push({ i, dir: R.hist[i] > 0 ? 1 : -1 });
+  // session VWAP (resets at UTC midnight)
+  R.vwap = new Array(n).fill(null); { let pv = 0, vv = 0, day = null; const sd = opts.seed;
+    for (let i = 0; i < n; i++) { const d = Math.floor(c[i].t / 86400); if (d !== day) { day = d; pv = 0; vv = 0; if (i === 0 && sd && sd.day === d) { pv = sd.pv; vv = sd.v; } }
+      pv += (c[i].h + c[i].l + c[i].c) / 3 * c[i].v; vv += c[i].v; R.vwap[i] = vv > 0 ? pv / vv : null; } }
+  // trigger bar = last CLOSED candle (the newest one is still forming)
+  const ti = c[n - 1].t + gran > nowS + 1 ? n - 2 : n - 1; R.ti = ti;
+  const atrAt = i => taFin(R.atr[i]) ? R.atr[i] : (taFin(R.atr[n - 1]) ? R.atr[n - 1] : null);
+  // swings (fractals)
+  const K = TA_K;
+  for (let i = K; i < n - K; i++) {
+    let hi = true, lo = true;
+    for (let j = 1; j <= K; j++) { if (!(c[i].h > c[i - j].h && c[i].h >= c[i + j].h)) hi = false; if (!(c[i].l < c[i - j].l && c[i].l <= c[i + j].l)) lo = false; }
+    if (hi) R.swingsH.push({ i, p: c[i].h }); if (lo) R.swingsL.push({ i, p: c[i].l });
+  }
+  R.swingsH.forEach((s, k) => { if (k) R.labels.push({ i: s.i, p: s.p, hi: true, lbl: s.p > R.swingsH[k - 1].p ? 'HH' : 'LH' }); });
+  R.swingsL.forEach((s, k) => { if (k) R.labels.push({ i: s.i, p: s.p, hi: false, lbl: s.p > R.swingsL[k - 1].p ? 'HL' : 'LL' }); });
+  // BOS / CHoCH: close through the last confirmed swing
+  { let lastH = null, lastL = null, trend = 0, hp = 0, lp = 0;
+    for (let i = 0; i < n; i++) {
+      while (hp < R.swingsH.length && R.swingsH[hp].i + K <= i) lastH = { ...R.swingsH[hp++], broken: false };
+      while (lp < R.swingsL.length && R.swingsL[lp].i + K <= i) lastL = { ...R.swingsL[lp++], broken: false };
+      if (lastH && !lastH.broken && c[i].c > lastH.p) { R.events.push({ i, from: lastH.i, level: lastH.p, dir: 1, type: trend === -1 ? 'CHoCH' : 'BOS' }); trend = 1; lastH.broken = true; }
+      if (lastL && !lastL.broken && c[i].c < lastL.p) { R.events.push({ i, from: lastL.i, level: lastL.p, dir: -1, type: trend === 1 ? 'CHoCH' : 'BOS' }); trend = -1; lastL.broken = true; }
+    } }
+  // trendlines through the last two swing highs / lows
+  const tl = s => s.length >= 2 ? { i1: s[s.length - 2].i, p1: s[s.length - 2].p, i2: s[s.length - 1].i, p2: s[s.length - 1].p, slope: (s[s.length - 1].p - s[s.length - 2].p) / (s[s.length - 1].i - s[s.length - 2].i) } : null;
+  R.lines.res = tl(R.swingsH); R.lines.sup = tl(R.swingsL);
+  const lineAt = (L, i) => L ? L.p2 + L.slope * (i - L.i2) : null;
+  // support / resistance zones
+  const price = cl[ti], a0 = atrAt(ti), tol = taFin(a0) ? Math.max(0.5 * a0, price * 0.0003) : price * 0.0005;
+  R.tol = tol;
+  R.zones = taZones([...R.swingsH, ...R.swingsL].map(s => s.p), tol).map(z => { const pad = taFin(a0) ? Math.max(0, 0.08 * a0 - (z.hi - z.lo) / 2) : 0; return { ...z, lo: z.lo - pad, hi: z.hi + pad }; });
+  // supply / demand: base candle before an impulse, dropped once a close goes through it
+  { const zs = [];
+    for (let i = 1; i < n; i++) {
+      const a = R.atr[i - 1]; if (!taFin(a) || a <= 0) continue;
+      const body = c[i].c - c[i].o; let dir = 0, end = i;
+      if (Math.abs(body) > 2 * a) dir = Math.sign(body);
+      else if (i + 2 < n) { const b = [0, 1, 2].map(k => c[i + k].c - c[i + k].o); if (b.every(x => x >= 0.6 * a)) dir = 1; else if (b.every(x => x <= -0.6 * a)) dir = -1; if (dir) end = i + 2; }
+      if (!dir) continue;
+      const base = c[i - 1], z = { i: i - 1, lo: base.l, hi: base.h, type: dir > 0 ? 'demand' : 'supply' };
+      let dead = false; for (let j = end + 1; j < n; j++) if (dir > 0 ? c[j].c < z.lo : c[j].c > z.hi) { dead = true; break; }
+      if (!dead) zs.push(z); i = end;
+    }
+    const keep = t => zs.filter(z => z.type === t).slice(-3); R.sd = [...keep('demand'), ...keep('supply')]; }
+  // liquidity: equal highs/lows (0.03%) still untaken, previous day / previous hour high-low
+  { const eq = (S, hi) => { for (let b = S.length - 1; b >= 1 && b >= S.length - 8; b--) for (let a = b - 1; a >= 0 && a >= b - 6; a--) {
+        if (Math.abs(S[a].p - S[b].p) / S[b].p > 0.0003) continue;
+        const lvl = hi ? Math.max(S[a].p, S[b].p) : Math.min(S[a].p, S[b].p); let taken = false;
+        for (let j = S[b].i + 1; j < n; j++) if (hi ? c[j].h > lvl : c[j].l < lvl) { taken = true; break; }
+        if (!taken) return { p: lvl, i: S[a].i }; } return null; };
+    const h = eq(R.swingsH, true), l = eq(R.swingsL, false);
+    if (h) R.liq.push({ p: h.p, i: h.i, lbl: 'EQH' }); if (l) R.liq.push({ p: l.p, i: l.i, lbl: 'EQL' });
+    const h1 = opts.h1 || [];
+    if (h1.length) { const dayS = Math.floor(nowS / 86400) * 86400, pd = h1.filter(x => x.t >= dayS - 86400 && x.t < dayS);
+      if (pd.length) { R.liq.push({ p: Math.max(...pd.map(x => x.h)), lbl: 'PDH' }); R.liq.push({ p: Math.min(...pd.map(x => x.l)), lbl: 'PDL' }); }
+      const ph = h1.find(x => x.t === Math.floor(nowS / 3600) * 3600 - 3600);
+      if (ph) { R.liq.push({ p: ph.h, lbl: 'PHH' }); R.liq.push({ p: ph.l, lbl: 'PHL' }); }
+      const ref = h1.find(x => x.t === Math.floor((nowS - 86400) / 3600) * 3600), last = taFin(opts.live) ? opts.live : cl[n - 1];
+      R.chg24 = ref && ref.o > 0 ? (last - ref.o) / ref.o : null; } }
+  // candle patterns
+  for (let i = 1; i < n; i++) {
+    const x = c[i], p = c[i - 1], rg = x.h - x.l; if (!(rg > 0)) continue;
+    const body = Math.abs(x.c - x.o), up = x.h - Math.max(x.o, x.c), lo = Math.min(x.o, x.c) - x.l, a = R.atr[i - 1], pb = Math.abs(p.c - p.o);
+    let k = null, d = 0;
+    if (x.c > x.o && p.c < p.o && body > pb && x.c >= p.o && x.o <= p.c) { k = 'engulfing'; d = 1; }
+    else if (x.c < x.o && p.c > p.o && body > pb && x.c <= p.o && x.o >= p.c) { k = 'engulfing'; d = -1; }
+    else if (lo >= 2 * body && lo >= 0.6 * rg && up <= 0.25 * rg) { k = 'pin bar'; d = 1; }
+    else if (up >= 2 * body && up >= 0.6 * rg && lo <= 0.25 * rg) { k = 'pin bar'; d = -1; }
+    else if (taFin(a) && body > 1.5 * a && body >= 0.7 * rg) { k = 'momentum'; d = Math.sign(x.c - x.o); }
+    else if (taFin(a) && lo >= a && lo >= 0.5 * rg) { k = 'rejection'; d = 1; }
+    else if (taFin(a) && up >= a && up >= 0.5 * rg) { k = 'rejection'; d = -1; }
+    else if (taFin(a) && body <= 0.1 * rg && rg >= 0.5 * a) { k = 'doji'; d = 0; }
+    if (k) R.patterns.push({ i, kind: k, dir: d });
+    if (taFin(R.volAvg[i]) && x.v > 2 * R.volAvg[i]) R.spikes.push(i);
+  }
+  const patAt = new Map(R.patterns.map(p => [p.i, p]));
+  // ---- market read at the trigger bar ----
+  const rd = R.read, at = (arr, i) => i >= 0 && i < n && taFin(arr[i]) ? arr[i] : null;
+  rd.price = price; rd.atr = a0; rd.rsi = at(R.rsi, ti); rd.vwap = at(R.vwap, ti);
+  { const e9 = at(R.e9, ti), e21 = at(R.e21, ti), e50 = at(R.e50, ti), s21 = at(R.e21, ti - 5), slope = e21 != null && s21 != null ? e21 - s21 : null;
+    rd.trend = e9 == null || e21 == null || slope == null ? null
+      : (e9 > e21 && (e50 == null || e21 > e50) && slope > 0) ? 'BULLISH' : (e9 < e21 && (e50 == null || e21 < e50) && slope < 0) ? 'BEARISH' : 'SIDEWAYS'; }
+  { const last = R.events.filter(e => e.i <= ti).pop(); rd.structure = last ? (last.dir > 0 ? 'BULLISH' : 'BEARISH') : null; rd.lastEvent = last || null; }
+  { const h = at(R.hist, ti), hp = at(R.hist, ti - 1), r = at(R.rsi, ti), r3 = at(R.rsi, ti - 3);
+    rd.macdUp = h != null && hp != null ? h > 0 && h > hp : null; rd.macdDn = h != null && hp != null ? h < 0 && h < hp : null;
+    rd.momentum = h == null || hp == null || r == null || r3 == null ? null : ((h > 0 && h > hp && r > r3) || (h < 0 && h < hp && r < r3)) ? 'STRONG' : 'WEAKENING';
+    rd.momDir = h == null ? 0 : Math.sign(h); }
+  { const va = at(R.volAvg, ti); rd.volRatio = va > 0 ? c[ti].v / va : null;
+    rd.volume = rd.volRatio == null ? null : rd.volRatio < 0.7 ? 'LOW' : rd.volRatio > 1.5 ? 'HIGH' : 'NORMAL'; }
+  { const av = R.atr.filter(taFin); if (a0 != null && av.length >= 20) { const pr = av.filter(v => v <= a0).length / av.length; rd.volatility = pr < 0.33 ? 'LOW' : pr > 0.66 ? 'HIGH' : 'NORMAL'; rd.atrPctile = pr; } else rd.volatility = null; }
+  rd.vwapSide = rd.vwap == null ? null : price >= rd.vwap ? 'ABOVE' : 'BELOW';
+  const above = R.zones.filter(z => z.lo > price).sort((a, b) => a.lo - b.lo), below = R.zones.filter(z => z.hi < price).sort((a, b) => b.hi - a.hi);
+  const maj = (arr) => arr.find(z => z.major) || null;
+  rd.res = maj(above) || above[0] || null; rd.sup = maj(below) || below[0] || null;
+  // ---- the 7 checks ----
+  const h1t = opts.h1Trend || null, room = (z, d) => d > 0 ? (z ? z.lo - price : Infinity) : (z ? price - z.hi : Infinity);
+  const mk = d => {
+    const v = rd.volRatio;
+    return [
+      { name: d > 0 ? 'structure bullish' : 'structure bearish', pass: rd.structure === (d > 0 ? 'BULLISH' : 'BEARISH') },
+      { name: d > 0 ? 'trend bullish' : 'trend bearish', pass: rd.trend === (d > 0 ? 'BULLISH' : 'BEARISH') },
+      { name: d > 0 ? 'MACD momentum up' : 'MACD momentum down', pass: !!(d > 0 ? rd.macdUp : rd.macdDn) },
+      { name: 'volume at or above average', pass: v != null && v >= 1 },
+      { name: d > 0 ? 'price above VWAP' : 'price below VWAP', pass: rd.vwap != null && (d > 0 ? price > rd.vwap : price < rd.vwap) },
+      { name: d > 0 ? 'room to resistance ≥ 1 ATR' : 'room to support ≥ 1 ATR', pass: a0 != null && room(d > 0 ? above[0] : below[0], d) >= a0 },
+      { name: d > 0 ? '1h trend not bearish' : '1h trend not bullish', pass: h1t != null && h1t !== (d > 0 ? 'Down' : 'Up') },
+    ];
+  };
+  const L = mk(1), Sx = mk(-1), nl = L.filter(x => x.pass).length, ns = Sx.filter(x => x.pass).length;
+  rd.checksLong = L; rd.checksShort = Sx; rd.passLong = nl; rd.passShort = ns;
+  const side = nl === 7 ? 1 : ns === 7 ? -1 : 0;
+  rd.signal = side > 0 ? 'LONG' : side < 0 ? 'SHORT' : 'WAIT';
+  const best = side ? side : (nl >= ns ? 1 : -1), bc = best > 0 ? L : Sx, bn = best > 0 ? nl : ns;
+  rd.confidence = side ? 1 : null; rd.count = `${bn}/7 ${best > 0 ? 'long' : 'short'}`;
+  const okL = bc.filter(x => x.pass).map(x => x.name), noL = bc.filter(x => !x.pass).map(x => x.name);
+  rd.reason = (side ? (side > 0 ? 'LONG: all 7 checks passed — ' : 'SHORT: all 7 checks passed — ') + okL.join(', ') + '.'
+    : `WAIT: best case is ${best > 0 ? 'long' : 'short'} with ${bn} of 7. Passed: ${okL.join(', ') || 'none'}. Failed: ${noL.join(', ')}.`);
+  if (side && a0 != null) {
+    const entry = price, sw = side > 0 ? R.swingsL.filter(s => s.i + K <= ti && s.p < entry).pop() : R.swingsH.filter(s => s.i + K <= ti && s.p > entry).pop();
+    const stop = side > 0 ? Math.min(sw ? sw.p : Infinity, entry - a0) : Math.max(sw ? sw.p : -Infinity, entry + a0), risk = Math.abs(entry - stop);
+    const opp = side > 0 ? (above[0] ? above[0].lo : null) : (below[0] ? below[0].hi : null);
+    const tp = side > 0 ? Math.max(opp ?? -Infinity, entry + 1.5 * risk) : Math.min(opp ?? Infinity, entry - 1.5 * risk);
+    R.signal = { side, entry, zoneLo: side > 0 ? entry - 0.3 * a0 : entry, zoneHi: side > 0 ? entry : entry + 0.3 * a0, stop, tp, rr: risk > 0 ? Math.abs(tp - entry) / risk : null };
+  }
+  // ---- alerts (only data available at each bar is used) ----
+  { const from = Math.max(2, n - 60), add = (i, kind, dir, text) => R.alerts.push({ t: c[i].t, i, kind, dir, text });
+    for (let i = from; i < n; i++) {
+      if (i > ti) break;
+      const pc = c[i - 1].c, xc = c[i].c, cH = R.swingsH.filter(s => s.i + K < i), cL = R.swingsL.filter(s => s.i + K < i), ai = atrAt(i) || tol * 2;
+      const zs = taZones([...cH, ...cL].map(s => s.p), Math.max(0.5 * ai, xc * 0.0003));
+      for (const z of zs) { if (pc <= z.hi && xc > z.hi) { add(i, 'Breakout', 1, `Closed above ${z.major ? 'major' : 'minor'} resistance $${Math.round(z.hi).toLocaleString('en-US')}`); break; }
+        if (pc >= z.lo && xc < z.lo) { add(i, 'Breakout', -1, `Closed below ${z.major ? 'major' : 'minor'} support $${Math.round(z.lo).toLocaleString('en-US')}`); break; } }
+      const rl = tl(cH), sl = tl(cL);
+      if (rl && pc <= lineAt(rl, i - 1) && xc > lineAt(rl, i)) add(i, 'Breakout', 1, 'Closed above the resistance trendline');
+      if (sl && pc >= lineAt(sl, i - 1) && xc < lineAt(sl, i)) add(i, 'Breakout', -1, 'Closed below the support trendline');
+      const eqH = R.liq.find(q => q.lbl === 'EQH' && q.i + K < i), eqL = R.liq.find(q => q.lbl === 'EQL' && q.i + K < i);
+      if (eqH && pc <= eqH.p && xc > eqH.p) add(i, 'Breakout', 1, `Closed above equal highs $${Math.round(eqH.p).toLocaleString('en-US')}`);
+      if (eqL && pc >= eqL.p && xc < eqL.p) add(i, 'Breakout', -1, `Closed below equal lows $${Math.round(eqL.p).toLocaleString('en-US')}`);
+      const ch = R.events.find(e => e.i === i && e.type === 'CHoCH');
+      if (ch) { const d = ch.dir, rs = R.rsi.slice(Math.max(0, i - 5), i + 1).filter(taFin);
+        const ext = rs.length && (d > 0 ? Math.min(...rs) < 30 : Math.max(...rs) > 70);
+        const sw = d > 0 ? cL : cH, s1 = sw[sw.length - 2], s2 = sw[sw.length - 1];
+        const div = s1 && s2 && taFin(R.rsi[s1.i]) && taFin(R.rsi[s2.i]) && (d > 0 ? s2.p < s1.p && R.rsi[s2.i] > R.rsi[s1.i] : s2.p > s1.p && R.rsi[s2.i] < R.rsi[s1.i]);
+        let conf = null; for (let j = i; j >= i - 2 && j >= 0; j--) { const p = patAt.get(j); if (p && p.dir === d && p.kind !== 'doji') { conf = p; break; } }
+        const vok = taFin(R.volAvg[i]) && c[i].v >= R.volAvg[i];
+        if ((ext || div) && conf && vok) add(i, 'Reversal', d, `${d > 0 ? 'Bullish' : 'Bearish'} reversal: CHoCH + ${div ? 'RSI divergence' : 'RSI ' + (d > 0 ? 'oversold' : 'overbought')} + ${conf.kind} + volume`); }
+    }
+    R.alerts = R.alerts.slice(-5).reverse(); }
+  return R;
+}
+/* ==== TA END ==== */
+
+/* ---------- chart data + technical analysis view ---------- */
+const TF_NAME = { 60: '1-minute', 300: '5-minute', 900: '15-minute' };
+async function cbCandles(g) { const a = await (await fetch(CB + '/products/BTC-USD/candles?granularity=' + g, { cache: 'no-store' })).json(); if (!Array.isArray(a)) throw new Error('bad candles'); return taPrep(a); }
+async function loadCandles() {
+  try { const c = await cbCandles(60); if (c.length) { S.tfc[60] = c; S.candles = c; } } catch {}
+  recomputeTA(); drawChart();
+}
+async function loadHTF() {
+  await Promise.all([300, 900, 3600].map(async g => { try { const c = await cbCandles(g); if (c.length) S.tfc[g] = c; } catch {} }));
+  S.tfc[14400] = taAgg(S.tfc[3600] || [], 14400);
+  recomputeTA(); drawChart();
+}
+function recomputeTA() {
+  try {
+    S.mtf = { '5m': taTrend(S.tfc[300]), '15m': taTrend(S.tfc[900]), '1h': taTrend(S.tfc[3600]), '4h': taTrend(S.tfc[14400]) };
+    const g = S.tfSel, c = S.tfc[g] || [];
+    const seed = g === 60 && c.length ? taVwapSeed(S.tfc[300], c[0].t, 300) : null;
+    S.ta = computeTA(c, { gran: g, now: Date.now(), h1: S.tfc[3600] || [], seed, h1Trend: S.mtf['1h'], live: S.btc });
+  } catch (e) { S.ta = null; S.taErr = e.message; }
+  renderMarketRead();
+}
+function setTF(g) {
+  S.tfSel = g; document.querySelectorAll('.tfs button').forEach(b => b.classList.toggle('on', +b.dataset.tf === g));
+  $('tfLbl').textContent = TF_NAME[g]; recomputeTA(); drawChart();
+}
+
+function drawChart() {
+  const cv = $('chart'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 600, H = cv.clientHeight || 480;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); const g = cv.getContext && cv.getContext('2d'); if (!g) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const ta = S.ta, all = ta ? ta.c : [];
+  if (!all.length) { g.fillStyle = '#8f9ab0'; g.font = '13px -apple-system,sans-serif'; g.fillText('Loading candles…', 12, 24); return; }
+  const N = Math.min(all.length, W < 480 ? 60 : 90), off = all.length - N, c = all.slice(off);
+  const strike = S.cur && ((S.cur.round && S.cur.round.strike) || (S.cur.v2 && S.cur.v2.K));
+  let lo = Math.min(...c.map(x => x.l)), hi = Math.max(...c.map(x => x.h));
+  if (strike && Math.abs(strike - c[c.length - 1].c) / strike < 0.01) { lo = Math.min(lo, strike); hi = Math.max(hi, strike); }
+  const pad = (hi - lo) * 0.08 || 10; lo -= pad; hi += pad;
+  const L = 4, R = 70, T = 18, mainB = Math.round(H * 0.64), subT = mainB + 18, subH = (H - subT - 6) / 2;
+  const cw = (W - L - R) / N, x = gi => L + (gi - off) * cw + cw / 2, y = p => T + (hi - p) / (hi - lo) * (mainB - T);
+  const v = { W, H, L, R, T, mainB, subT, subH, cw, x, y, lo, hi, off, N, strike, labels: [] };
+  // round shading + grid
+  const open = (roundClose() - 900e3) / 1000, i0 = c.findIndex(q => q.t + ta.gran > open);
+  if (i0 >= 0) { g.fillStyle = 'rgba(90,168,255,0.06)'; g.fillRect(L + i0 * cw, T, W - R - (L + i0 * cw), mainB - T); }
+  g.strokeStyle = 'rgba(255,255,255,0.05)'; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const p = lo + (hi - lo) * k / 4, yy = y(p); g.beginPath(); g.moveTo(L, yy); g.lineTo(W - R, yy); g.stroke(); v.labels.push({ y: yy, t: Math.round(p).toLocaleString('en-US'), col: '#5d6880', pri: 0, plain: true }); }
+  g.save(); g.beginPath(); g.rect(L, T, W - R - L, mainB - T); g.clip();
+  drawTA(g, ta, v, 'under');
+  for (let k = 0; k < N; k++) {
+    const q = c[k], up = q.c >= q.o, cx = x(off + k);
+    g.strokeStyle = g.fillStyle = up ? '#22c983' : '#ff5a72';
+    g.beginPath(); g.moveTo(cx, y(q.h)); g.lineTo(cx, y(q.l)); g.stroke();
+    g.fillRect(cx - cw * 0.33, Math.min(y(q.o), y(q.c)), Math.max(1, cw * 0.66), Math.max(1, Math.abs(y(q.o) - y(q.c))));
+  }
+  drawTA(g, ta, v, 'over');
+  if (strike && strike > lo && strike < hi) { g.setLineDash([6, 4]); g.strokeStyle = '#f5b13d'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(L, y(strike)); g.lineTo(W - R, y(strike)); g.stroke(); g.setLineDash([]); g.lineWidth = 1; v.labels.push({ y: y(strike), t: 'Target', col: '#f5b13d', pri: 8 }); }
+  g.restore();
+  drawTA(g, ta, v, 'labels');
+  // time axis
+  g.fillStyle = '#8f9ab0'; g.font = '10px -apple-system,sans-serif'; g.textAlign = 'center';
+  const step = Math.max(1, Math.round(N / (W < 480 ? 4 : 6)));
+  for (let k = 0; k < N; k += step) if (x(off + k) > 24 && x(off + k) < W - R - 16) g.fillText(ctTime(c[k].t * 1000), x(off + k), mainB + 12);
+  drawTA(g, ta, v, 'panels');
+}
+
+function drawTA(g, ta, v, phase) {
+  const { L, R, T, W, mainB, x, y, off, N, cw, lo, hi } = v, n = ta.n, vis = i => i >= off && i < n;
+  const font = (s, b) => { g.font = (b ? '600 ' : '') + s + 'px -apple-system,sans-serif'; };
+  const hline = (p, col, dash, w) => { if (!(p > lo && p < hi)) return false; g.setLineDash(dash || []); g.strokeStyle = col; g.lineWidth = w || 1; g.beginPath(); g.moveTo(L, y(p)); g.lineTo(W - R, y(p)); g.stroke(); g.setLineDash([]); g.lineWidth = 1; return true; };
+  const money = p => Math.round(p).toLocaleString('en-US');
+  if (phase === 'under') {
+    // keep it readable: only the nearest zones (nearest + nearest major on each side, plus any zone the price sits in)
+    const px = ta.read.price ?? ta.c[n - 1].c, ab = ta.zones.filter(z => z.lo > px).sort((a, b) => a.lo - b.lo), be = ta.zones.filter(z => z.hi < px).sort((a, b) => b.hi - a.hi);
+    const pickZ = arr => [...new Set([arr[0], arr.find(z => z.major)].filter(Boolean))], zs = [...pickZ(ab), ...pickZ(be), ...ta.zones.filter(z => z.lo <= px && z.hi >= px)];
+    for (const z of zs) { if (z.hi < lo || z.lo > hi) continue; g.fillStyle = z.major ? 'rgba(200,210,230,0.13)' : 'rgba(200,210,230,0.06)'; const y1 = y(Math.min(z.hi, hi)), y2 = y(Math.max(z.lo, lo)); g.fillRect(L, y1, W - R - L, Math.max(2, y2 - y1));
+      v.labels.push({ y: y(z.mid), t: (z.major ? 'S/R ' : 's/r ') + money(z.mid), col: z.major ? '#c9d2e3' : '#7f8aa3', pri: z.major ? 5 : 2 }); }
+    for (const z of ta.sd) { if (z.hi < lo || z.lo > hi) continue; const x1 = Math.max(L, x(z.i) - cw / 2), y1 = y(Math.min(z.hi, hi)), y2 = y(Math.max(z.lo, lo));
+      g.fillStyle = z.type === 'demand' ? 'rgba(34,201,131,0.16)' : 'rgba(255,90,114,0.16)'; g.fillRect(x1, y1, W - R - x1, Math.max(2, y2 - y1));
+      font(9, true); g.fillStyle = z.type === 'demand' ? '#22c983' : '#ff5a72'; g.textAlign = 'left'; g.fillText(z.type === 'demand' ? 'Demand' : 'Supply', x1 + 2, y1 + 9); }
+    // volume (bottom 16% of the price area)
+    const vb = mainB, vh = (mainB - T) * 0.16, cv = ta.c.slice(off), mv = Math.max(...cv.map(q => q.v), 1e-9), sp = new Set(ta.spikes);
+    for (let i = off; i < n; i++) { const q = ta.c[i], hh = q.v / mv * vh; g.fillStyle = sp.has(i) ? (q.c >= q.o ? 'rgba(34,201,131,0.85)' : 'rgba(255,90,114,0.85)') : (q.c >= q.o ? 'rgba(34,201,131,0.25)' : 'rgba(255,90,114,0.25)'); g.fillRect(x(i) - cw * 0.33, vb - hh, Math.max(1, cw * 0.66), hh);
+      if (sp.has(i)) { g.fillStyle = '#f5b13d'; g.fillRect(x(i) - 1, vb - hh - 3, 2, 2); } }
+    // active signal: entry band, stop, take profit
+    const s = ta.signal; if (s) { g.fillStyle = 'rgba(90,168,255,0.18)'; g.fillRect(L, y(Math.min(s.zoneHi, hi)), W - R - L, Math.max(2, y(Math.max(s.zoneLo, lo)) - y(Math.min(s.zoneHi, hi))));
+      v.labels.push({ y: y((s.zoneLo + s.zoneHi) / 2), t: 'Entry ' + money(s.entry), col: '#5aa8ff', pri: 9, pill: true }); }
+  }
+  if (phase === 'over') {
+    const line = (arr, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); let on = false; for (let i = off; i < n; i++) { const p = arr[i]; if (!taFin(p)) { on = false; continue; } on ? g.lineTo(x(i), y(p)) : g.moveTo(x(i), y(p)); on = true; } g.stroke(); g.setLineDash([]); g.lineWidth = 1; };
+    line(ta.vwap, 'rgba(235,240,250,0.75)', 1.2, [2, 3]);
+    line(ta.e200, '#ff7ab6', 1.2); line(ta.e50, '#c77dff', 1.2); line(ta.e21, '#5aa8ff', 1.2); line(ta.e9, '#f5d76e', 1.2);
+    for (const k of ['res', 'sup']) { const t = ta.lines[k]; if (!t) continue; const xa = Math.max(t.i1, off), pa = t.p2 + t.slope * (xa - t.i2), pb = t.p2 + t.slope * (n - 1 - t.i2);
+      g.strokeStyle = t.slope >= 0 ? 'rgba(34,201,131,0.8)' : 'rgba(255,90,114,0.8)'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x(xa), y(pa)); g.lineTo(x(n - 1), y(pb)); g.stroke(); g.lineWidth = 1; }
+    // liquidity lines
+    for (const q of ta.liq) if (hline(q.p, q.lbl.startsWith('EQ') ? 'rgba(245,177,61,0.8)' : 'rgba(143,154,176,0.8)', [1, 3])) v.labels.push({ y: y(q.p), t: q.lbl + ' ' + money(q.p), col: q.lbl.startsWith('EQ') ? '#f5b13d' : '#a9b3c7', pri: 4 });
+    // BOS / CHoCH (last 3 visible)
+    font(9, true); g.textAlign = 'center';
+    for (const e of ta.events.filter(e => vis(e.i)).slice(-3)) { const xa = x(Math.max(e.from, off)), xb = x(e.i), yy = y(e.level);
+      g.setLineDash([4, 3]); g.strokeStyle = e.dir > 0 ? '#22c983' : '#ff5a72'; g.beginPath(); g.moveTo(xa, yy); g.lineTo(xb, yy); g.stroke(); g.setLineDash([]);
+      g.fillStyle = g.strokeStyle; g.fillText(e.type, (xa + xb) / 2, yy + (e.dir > 0 ? -3 : 10)); }
+    // structure labels (last 3 highs + 3 lows visible)
+    font(9, true);
+    const lab = ta.labels.filter(l => vis(l.i)), lh = lab.filter(l => l.hi).slice(-3), ll = lab.filter(l => !l.hi).slice(-3);
+    for (const l of [...lh, ...ll]) { g.fillStyle = l.lbl === 'HH' || l.lbl === 'HL' ? '#7fe0b4' : '#ff9aa9'; g.fillText(l.lbl, x(l.i), l.hi ? y(l.p) - 13 : y(l.p) + 20); }
+    // candle patterns (visible, no doji clutter: doji = small grey dot)
+    const sym = { engulfing: 'E', 'pin bar': 'P', momentum: 'M', rejection: 'R' };
+    font(8, true);
+    for (const p of ta.patterns) { if (!vis(p.i)) continue; const q = ta.c[p.i];
+      if (p.kind === 'doji') { g.fillStyle = 'rgba(200,210,230,0.55)'; g.beginPath(); g.arc(x(p.i), y(q.h) - 4, 1.4, 0, 7); g.fill(); continue; }
+      g.fillStyle = p.dir > 0 ? '#22c983' : '#ff5a72'; g.fillText(sym[p.kind], x(p.i), p.dir > 0 ? y(q.l) + 10 : y(q.h) - 4); }
+    // signal stop / TP
+    const s = ta.signal; if (s) { if (hline(s.stop, '#ff5a72', [5, 3], 1.3)) v.labels.push({ y: y(s.stop), t: 'Stop ' + money(s.stop), col: '#ff5a72', pri: 9, pill: true });
+      if (hline(s.tp, '#22c983', [5, 3], 1.3)) v.labels.push({ y: y(s.tp), t: 'TP ' + money(s.tp), col: '#22c983', pri: 9, pill: true }); }
+    // current price
+    const last = S.tfSel === 60 && taFin(S.btc) && Date.now() - S.btcTs < 30e3 ? S.btc : ta.c[n - 1].c;
+    if (hline(last, 'rgba(238,242,248,0.6)', [2, 2])) v.labels.push({ y: y(last), t: money(last), col: '#eef2f8', pri: 10, pill: true });
+    v.last = last;
+  }
+  if (phase === 'labels') {
+    // right-gutter labels, highest priority first, nudged to avoid overlap
+    font(9, true); g.textAlign = 'left'; const placed = [];
+    for (const lb of v.labels.sort((a, b) => b.pri - a.pri)) {
+      if (lb.y < T - 4 || lb.y > mainB + 4) continue;
+      let yy = null; for (const d of [0, -6, 6, -11, 11]) { const t = lb.y + d; if (t >= T - 2 && t <= mainB + 2 && placed.every(p => Math.abs(p - t) >= 11)) { yy = t; break; } }
+      if (yy == null) continue; placed.push(yy);
+      if (lb.pill) { const w = g.measureText(lb.t).width + 6; g.fillStyle = lb.col; g.fillRect(W - R + 2, yy - 6, Math.min(w, R - 3), 12); g.fillStyle = '#0c1018'; g.fillText(lb.t, W - R + 5, yy + 3, R - 8); }
+      else { g.fillStyle = lb.col; g.font = (lb.plain ? '' : '600 ') + '9px -apple-system,sans-serif'; g.fillText(lb.t, W - R + 4, yy + 3, R - 6); }
+    }
+    // legend + 24h change
+    font(9, true); let lx = L + 2; const ly = 11;
+    for (const [t, col] of [['EMA9', '#f5d76e'], ['21', '#5aa8ff'], ['50', '#c77dff'], ['200', '#ff7ab6'], ['VWAP', '#e8ecf5']]) { g.fillStyle = col; g.fillRect(lx, ly - 4, 7, 2); g.fillText(t, lx + 9, ly); lx += g.measureText(t).width + 16; }
+    g.textAlign = 'right'; g.fillStyle = ta.chg24 == null ? '#8f9ab0' : ta.chg24 >= 0 ? '#22c983' : '#ff5a72';
+    g.fillText('24h ' + (ta.chg24 == null ? '—' : (ta.chg24 >= 0 ? '+' : '') + (ta.chg24 * 100).toFixed(2) + '%'), W - R - 2, ly);
+  }
+  if (phase === 'panels') {
+    const { subT, subH } = v, r1 = subT, r2 = subT + subH - 4, m1 = subT + subH + 4, m2 = v.H - 4;
+    g.strokeStyle = '#222b3c'; g.strokeRect(L + 0.5, r1 + 0.5, W - R - L, r2 - r1); g.strokeRect(L + 0.5, m1 + 0.5, W - R - L, m2 - m1);
+    // RSI
+    const ry = p => r2 - p / 100 * (r2 - r1);
+    g.fillStyle = 'rgba(255,90,114,0.06)'; g.fillRect(L, r1, W - R - L, ry(70) - r1); g.fillStyle = 'rgba(34,201,131,0.06)'; g.fillRect(L, ry(30), W - R - L, r2 - ry(30));
+    g.setLineDash([3, 3]); g.strokeStyle = '#3a4560'; for (const p of [70, 30]) { g.beginPath(); g.moveTo(L, ry(p)); g.lineTo(W - R, ry(p)); g.stroke(); } g.setLineDash([]);
+    g.strokeStyle = '#b48cff'; g.lineWidth = 1.3; g.beginPath(); let on = false; for (let i = off; i < n; i++) { const p = ta.rsi[i]; if (!taFin(p)) { on = false; continue; } on ? g.lineTo(x(i), ry(p)) : g.moveTo(x(i), ry(p)); on = true; } g.stroke(); g.lineWidth = 1;
+    font(9, true); g.textAlign = 'left'; const rl = ta.rsi[n - 1];
+    g.fillStyle = '#b48cff'; g.fillText('RSI 14  ' + (taFin(rl) ? rl.toFixed(1) : '—'), L + 4, r1 + 10);
+    g.fillStyle = '#ff9aa9'; g.fillText('70 overbought', W - R + 3, ry(70) + 3, R - 4); g.fillStyle = '#7fe0b4'; g.fillText('30 oversold', W - R + 3, ry(30) + 3, R - 4);
+    // MACD
+    const hv = [], mv = []; for (let i = off; i < n; i++) { if (taFin(ta.hist[i])) hv.push(Math.abs(ta.hist[i])); if (taFin(ta.macd[i])) mv.push(Math.abs(ta.macd[i])); if (taFin(ta.macdSig[i])) mv.push(Math.abs(ta.macdSig[i])); }
+    const mx = Math.max(...hv, ...mv, 1e-9), mid = (m1 + m2) / 2, my = p => mid - p / mx * (m2 - m1) / 2 * 0.9;
+    g.strokeStyle = '#2b3549'; g.beginPath(); g.moveTo(L, mid); g.lineTo(W - R, mid); g.stroke();
+    for (let i = off; i < n; i++) { const h = ta.hist[i]; if (!taFin(h)) continue; g.fillStyle = h >= 0 ? 'rgba(34,201,131,0.55)' : 'rgba(255,90,114,0.55)'; g.fillRect(x(i) - cw * 0.33, Math.min(mid, my(h)), Math.max(1, cw * 0.66), Math.abs(my(h) - mid)); }
+    for (const [arr, col] of [[ta.macd, '#5aa8ff'], [ta.macdSig, '#f5b13d']]) { g.strokeStyle = col; g.beginPath(); let o2 = false; for (let i = off; i < n; i++) { const p = arr[i]; if (!taFin(p)) { o2 = false; continue; } o2 ? g.lineTo(x(i), my(p)) : g.moveTo(x(i), my(p)); o2 = true; } g.stroke(); }
+    for (const cr of ta.cross) { if (!vis(cr.i) || !taFin(ta.macd[cr.i])) continue; g.fillStyle = cr.dir > 0 ? '#22c983' : '#ff5a72'; g.beginPath(); g.arc(x(cr.i), my(ta.macd[cr.i]), 2.5, 0, 7); g.fill(); }
+    g.fillStyle = '#a9b3c7'; g.textAlign = 'left'; g.fillText('MACD 12/26/9', L + 4, m1 + 10);
+    const hl = ta.hist[n - 1]; g.fillStyle = !taFin(hl) ? '#8f9ab0' : hl >= 0 ? '#22c983' : '#ff5a72'; g.fillText('hist ' + (taFin(hl) ? hl.toFixed(1) : '—'), W - R + 3, m1 + 10, R - 4);
+  }
+}
+
+function renderMarketRead() {
+  const box = $('mread'); if (!box) return;
+  const ta = S.ta, rd = ta && ta.read, d = '—', money = p => taFin(p) ? usd(p, 0) : d;
+  const cls = s => /BULL|ABOVE|LONG|STRONG|^Up/.test(s || '') ? 'win' : /BEAR|BELOW|SHORT|^Down/.test(s || '') ? 'loss' : '';
+  $('mrTf').textContent = '(' + (TF_NAME[S.tfSel] || '').replace('-minute', 'm') + ')';
+  if (!rd || ta.n < 30) { box.innerHTML = `<div class="mr"><span>Status</span><b>${ta && ta.n ? 'Need more candles' : 'Loading…'}</b></div>`; }
+  else {
+    const s = ta.signal, zl = z => z ? money(z.mid) + (z.major ? '' : ' (minor)') : d;
+    const rows = [
+      ['TREND', rd.trend || d], ['MARKET STRUCTURE', rd.structure || d],
+      ['MOMENTUM', rd.momentum ? rd.momentum + (rd.momDir > 0 ? ' ↑' : rd.momDir < 0 ? ' ↓' : '') : d],
+      ['SUPPORT', zl(rd.sup)], ['RESISTANCE', zl(rd.res)], ['RSI', taFin(rd.rsi) ? rd.rsi.toFixed(1) : d],
+      ['VWAP', rd.vwapSide || d], ['VOLUME', rd.volume || d], ['VOLATILITY', rd.volatility || d],
+      ['SIGNAL', rd.signal], ['CONFIDENCE', s ? pct(rd.confidence) : rd.count],
+      ['ENTRY', s ? money(s.entry) : d], ['STOP LOSS', s ? money(s.stop) : d], ['TAKE PROFIT', s ? money(s.tp) + (s.rr ? ` (${s.rr.toFixed(1)}R)` : '') : d],
+    ];
+    box.innerHTML = rows.map(([k, val]) => `<div class="mr"><span>${k}</span><b class="${k === 'SUPPORT' || k === 'RESISTANCE' || k === 'RSI' ? '' : cls(val)}">${esc(val)}</b></div>`).join('') +
+      `<div class="mr col"><span>REASON</span><div>${esc(rd.reason)}</div></div>`;
+  }
+  const m = S.mtf || {}, ref = m['15m'];
+  $('mtf').innerHTML = ['5m', '15m', '1h', '4h'].map(k => `<div class="mr"><span>${k}</span><b class="${cls(m[k])}">${m[k] || d}${k !== '15m' && m[k] && ref ? ` <i class="small">${m[k] === ref ? '= 15m' : '≠ 15m'}</i>` : ''}</b></div>`).join('') +
+    (() => { const tr = rd && rd.trend, my = tr === 'BULLISH' ? 'Up' : tr === 'BEARISH' ? 'Down' : tr === 'SIDEWAYS' ? 'Flat' : null;
+      return `<div class="mr"><span>Chart trend agrees with 15m</span><b>${my && ref ? (my === ref ? 'yes' : 'no') : d}</b></div>`; })();
+  const al = ta ? ta.alerts : [];
+  $('taAlerts').innerHTML = al.length ? al.map(a => `<li><b class="${a.dir > 0 ? 'win' : 'loss'}">${a.kind}</b> · ${ctTime(a.t * 1000)} · ${esc(a.text)}</li>`).join('') : '<li class="small">No breakout or reversal alerts in the recent candles.</li>';
+}
+function renderTaCountdown() {
+  const left = 900 - Math.floor(Date.now() / 1000) % 900;
+  if ($('taCd')) $('taCd').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  renderTcTimer();
+}
+
+/* ---------- trade call (server signal engine) ---------- */
+const mss = s => taFin(s) ? `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}` : '—';
+const tsMs = t => taFin(t) ? (t < 1e12 ? t * 1000 : t) : null;
+async function loadTC() {
+  try { const j = await getJ('/ta/current'); if (!j || typeof j.state !== 'string' || j.error) throw new Error('not ready'); S.tc = j; S.tcTs = Date.now(); }
+  catch { if (!S.tc || Date.now() - S.tcTs > 20e3) S.tc = null; }
+  renderTC();
+}
+async function loadTCStats() { try { const j = await getJ('/ta/stats'); S.tcStats = j && taFin(j.n) && !j.error ? j : null; } catch { S.tcStats = null; } renderTC(); }
+function renderTcTimer() { const j = S.tc; if (!j || !$('tcLeft')) return; $('tcLeft').textContent = mss(j.tauSec - (Date.now() - S.tcTs) / 1000) + ' left'; }
+function renderTC() {
+  const j = S.tc; $('tcWait').classList.toggle('hidden', !!j); $('tcMain').classList.toggle('hidden', !j); if (!j) return;
+  const st = String(j.state).toUpperCase(), em = st === 'EXIT' ? '🔴' : st === 'WAIT' ? '🟡' : '🟢';
+  const b = $('tcState'); b.textContent = `${em} ${st}`; b.className = 'tcBadge ' + (st === 'EXIT' ? 'loss' : st === 'WAIT' ? 'tc-y' : 'win');
+  $('tcSideTxt').textContent = j.side === 'UP' || j.side === 'DOWN' ? j.side : 'No side yet'; $('tcSideTxt').className = j.side === 'UP' ? 'win' : j.side === 'DOWN' ? 'loss' : '';
+  renderTcTimer();
+  const ent = taFin(j.entryPrice) ? j.entryPrice : null, cur = taFin(j.current) ? j.current : null;
+  $('tcPx').textContent = `${ent != null ? cents(ent) : taFin(j.recEntry) ? 'buy ≤ ' + cents(j.recEntry) : '—'} → ${cur != null ? cents(cur) : '—'}`;
+  let pnl = null, pp = null;
+  if (ent > 0 && cur != null) { pp = (cur - ent) / ent; pnl = 10 * pp; } else if (taFin(j.pnlPct)) { pp = j.pnlPct; pnl = 10 * pp; }
+  $('tcPnl').textContent = pnl == null ? '—' : `${pnl >= 0 ? '+' : ''}${usd(pnl)} / ${pp >= 0 ? '+' : ''}${(pp * 100).toFixed(1)}%`;
+  $('tcPnl').className = pnl == null ? '' : pnl >= 0 ? 'win' : 'loss';
+  const tg = Array.isArray(j.targets) ? j.targets : [];
+  $('tcTg').textContent = [0, 1, 2].map(k => `T${k + 1} ${taFin(tg[k]) ? cents(tg[k]) : '—'}`).join(' · ');
+  $('tcRR').textContent = taFin(j.rr) ? j.rr.toFixed(2) : '—'; $('tcConf').textContent = taFin(j.confidence) ? pct(j.confidence) : '—';
+  const ch = Array.isArray(j.checks) ? j.checks : [];
+  $('tcChkSum').textContent = ch.length ? `Checks: ${ch.filter(c => c.pass).length} of ${ch.length} passed` : 'Checks: —';
+  $('tcChk').innerHTML = ch.map(c => `<li><span class="${c.pass ? 'win' : 'loss'}">${c.pass ? '✓' : '✗'}</span> ${esc(c.name)}</li>`).join('');
+  $('tcReason').textContent = j.reason || '';
+  const h = (Array.isArray(j.history) ? j.history : []).filter(x => tsMs(x.ts)).sort((a, b) => tsMs(b.ts) - tsMs(a.ts)).slice(0, 5);
+  $('tcHist').innerHTML = h.length ? h.map(x => `<li><b>${ctTime(tsMs(x.ts))}</b> · ${esc(x.state)}${x.reason ? ' — ' + esc(x.reason) : ''}</li>`).join('') : '<li class="small">No changes yet this round.</li>';
+  const s = S.tcStats;
+  $('tcStats').textContent = s ? `Record: ${s.wins ?? '—'} of ${s.n} won${taFin(s.winRate) ? ' (' + pct(s.winRate) + ')' : ''} · avg win ${usd(s.avgWin)} · avg loss ${usd(s.avgLoss)} · false signals ${s.falseSignals ?? '—'}` : 'Record: —';
+  const bc = s && Array.isArray(s.byConf) ? s.byConf : [], bt = s && s.backtest;
+  $('tcConfTbl').innerHTML = (bc.length ? `<table><tr><th>Confidence</th><th>Trades</th><th>Win rate</th><th>Avg P&amp;L</th></tr>${bc.map(r => `<tr><td>${esc(r.bucket)}</td><td>${r.n ?? '—'}</td><td>${pct(r.winRate)}</td><td>${usd(r.avgPnl)}</td></tr>`).join('')}</table>` : '<div class="small">No graded calls yet.</div>') +
+    (bt ? `<div class="small" style="margin-top:8px">Backtest: ${bt.n ?? '—'} trades · win rate ${pct(bt.winRate)} · avg ${usd(bt.avgPnl)}${bt.note ? ' · ' + esc(bt.note) : ''}</div>` : '');
+}
+
+/* ---------- my bet ---------- */
+function curPrice(side) { const v = S.cur && S.cur.v2; if (!v) return null; return side === 'yes' ? v.ya : v.na; }
+function renderBetPanel() {
+  if ($('open').classList.contains('hidden')) return;
+  const r = S.cur && S.cur.round;
+  if (!S.sideTouched) S.side = r && r.pick ? r.pick : (S.side || 'yes');
+  $('sUp').classList.toggle('on', S.side === 'yes'); $('sDown').classList.toggle('on', S.side === 'no');
+  $('sideNote').textContent = r && r.pick ? `Bot's pick: ${sideWord(r.pick)}${S.side !== r.pick ? ' — you chose the other side' : ''}` : "Bot hasn't locked a pick yet.";
+  const live = S.ctl && S.ctl.cfg.live;
+  $('mPaper').classList.toggle('on', S.mode === 'paper'); $('mLive').classList.toggle('on', S.mode === 'live');
+  $('mLive').disabled = !live;
+  if (!live && S.mode === 'live') S.mode = 'paper';
+  $('modeNote').textContent = live ? (S.mode === 'live' ? 'Real money: this places a real order on Kalshi.' : 'Practice: pretend money, real prices.') : 'Practice: pretend money, real prices. Turn on "Real money allowed" below to bet for real.';
+  const p0 = curPrice(S.side); if (!S.maxTouched && p0 > 0 && p0 < 1) $('maxp').value = Math.min(99, Math.round(p0 * 100) + 3);
+  const p = p0, amt = +$('amt').value, mx = +$('maxp').value / 100;
+  if (p > 0 && p < 1 && amt >= 1) {
+    const C = Math.floor(amt / (S.mode === 'live' ? mx : p));
+    $('betPreview').textContent = p > mx ? `Price now ${cents(p)} is above your max ${cents(mx)}.` : C >= 1 ? `Price now ${cents(p)}. About ${C} contracts; pays $${C} if ${sideWord(S.side)} wins.` : 'Amount too small for this price.';
+  } else $('betPreview').textContent = 'No price right now.';
+  renderPositions();
+}
+function renderPositions() {
+  const open = (S.cur && S.cur.open) || [];
+  $('posBox').innerHTML = open.map(p => `<div class="pos"><div><b>${p.mode === 'live' ? 'Real' : 'Practice'} ${p.source === 'start' ? 'start-pick bet' : p.source === 'bot' ? 'bot bet (main pick)' : 'bet'}: ${sideWord(p.side)}</b> · ${p.contracts} @ ${cents(p.price)} (cost ${usd(p.cost)})</div>
+    <div class="small">Sell price now: ${cents(p.last_bid)}${p.target_pct != null ? ` · bot target +${Math.round(p.target_pct * 100)}%` : ''}</div>
+    <button class="cash" data-id="${p.id}" style="margin-top:10px">Cash out</button></div>`).join('');
+  $('posBox').querySelectorAll('button[data-id]').forEach(b => b.onclick = () => cashOut(+b.dataset.id));
+}
+function confirmDlg(html) {
+  return new Promise(res => { $('dlgBody').innerHTML = html; const d = $('dlg'); d.showModal(); $('dlgYes').onclick = () => { d.close(); res(true); }; $('dlgNo').onclick = () => { d.close(); res(false); }; });
+}
+async function cashOut(id) {
+  $('betMsg').className = 'msg'; $('betMsg').textContent = 'Getting the current price…';
+  try {
+    const q = await post('/bot/cashout-quote', { id });
+    if (!(q.bid > 0)) { $('betMsg').className = 'msg err'; $('betMsg').textContent = 'No buyers right now. Try again in a moment.'; return; }
+    $('betMsg').textContent = '';
+    const ok = await confirmDlg(`<b>Cash out ${q.contracts} ${sideWord(q.side)} contracts?</b><p>You'll get about <b>${usd(q.payout)}</b> (sell price ${cents(q.bid)}, fee ${usd(q.fee)}).<br>That's <b class="${q.pnl >= 0 ? 'win' : 'loss'}">${q.pnl >= 0 ? '+' : ''}${usd(q.pnl)}</b> vs what you paid.</p>${q.mode === 'live' ? '<p class="small">This sells on Kalshi for real.</p>' : ''}`);
+    if (!ok) return;
+    const r = await post('/bot/cashout', { id, minBid: q.bid - 0.02 });
+    $('betMsg').className = 'msg ok'; $('betMsg').textContent = `Cashed out: ${r.result.proceeds != null ? usd(r.result.proceeds) : r.result.msg}${r.result.pnl != null ? ` (${r.result.pnl >= 0 ? '+' : ''}${usd(r.result.pnl)})` : ''}`;
+    loadCurrent(); loadRounds(); ctlRefresh(true);
+  } catch (e) { authFail(e); $('betMsg').className = 'msg err'; $('betMsg').textContent = e.message; }
+}
+async function placeBet() {
+  const side = S.side, amount = +$('amt').value, maxPrice = +$('maxp').value / 100, mode = S.mode;
+  const p = curPrice(side);
+  const ok = await confirmDlg(`<b>${mode === 'live' ? 'Real money' : 'Practice'} bet: ${sideWord(side)}</b><p>Up to ${usd(amount)} at no more than ${cents(maxPrice)} per contract${p ? ` (now ${cents(p)})` : ''}.</p>`);
+  if (!ok) return;
+  $('betMsg').className = 'msg'; $('betMsg').textContent = 'Placing…';
+  try {
+    const r = await post('/bot/bet', { side, amount, maxPrice, mode });
+    $('betMsg').className = 'msg ok';
+    $('betMsg').textContent = r.mode === 'live' ? (r.fill ? `Filled ${r.fill} at ${cents(r.price)}.` : 'Not filled — the price moved above your max.') : `Bought ${r.contracts} at ${cents(r.price)} (cost ${usd(r.cost)}). Pays ${usd(r.payoutIfWin)} if right.`;
+    loadCurrent(); ctlRefresh(true);
+  } catch (e) { authFail(e); $('betMsg').className = 'msg err'; $('betMsg').textContent = e.message; }
+}
+function authFail(e) { if (e.status === 401 || e.status === 429) { localStorage.removeItem(PINKEY); S.ctl = null; showLocked(e.message); } }
+function showLocked(msg) { $('open').classList.add('hidden'); $('locked').classList.remove('hidden'); $('lockMsg').className = 'msg err'; $('lockMsg').textContent = msg || ''; }
+async function ctlRefresh(silent) {
+  if (!localStorage.getItem(PINKEY)) return;
+  try { S.ctl = await post('/bot/status', {}); $('locked').classList.add('hidden'); $('open').classList.remove('hidden'); renderCtl(); renderBetPanel(); }
+  catch (e) { if (e.status === 401 || e.status === 429) showLocked(e.message); else if (!silent) { $('lockMsg').className = 'msg err'; $('lockMsg').textContent = e.message; } }
+}
+function renderCtl() {
+  const c = S.ctl; if (!c) return; const cfg = c.cfg;
+  const sw = (el, on) => { el.textContent = on ? 'On' : 'Off'; el.classList.toggle('on', on); };
+  sw($('liveSw'), cfg.live); sw($('autoSw'), cfg.auto.on);
+  if (document.activeElement !== $('autoAmt')) $('autoAmt').value = cfg.auto.stake;
+  $('acct').textContent = c.connected ? `Kalshi connected${c.balance != null ? ' · balance ' + usd(c.balance) : ''} · today ${usd(c.today.realized)}` : 'Kalshi not connected (see Advanced)';
+  const a = { aTh: Math.round(cfg.pick.lockTh * 100), aLate: cfg.pick.latestLock, aEdge: +(cfg.pick.minEdge * 100).toFixed(1), aMax: Math.round((cfg.pick.maxAsk ?? 0.65) * 100), aStake: cfg.pick.paperStake, aLoss: cfg.dailyLoss };
+  for (const [k, v] of Object.entries(a)) if (document.activeElement !== $(k)) $(k).value = v;
+  const sp = cfg.start || {}; sw($('spOn'), sp.on !== false); sw($('kpSw'), !!cfg.pick.paper); sw($('midSw'), !!cfg.pick.useMid);
+  const b = { spCut: +(50 + (sp.minConf ?? 0.03) * 100).toFixed(1), spMax: Math.round((sp.maxPrice ?? 0.6) * 100), spStake: sp.paperStake ?? 10 };
+  for (const [k, v] of Object.entries(b)) if (document.activeElement !== $(k)) $(k).value = v;
+}
+async function saveCfg(body, msgEl) {
+  $(msgEl).className = 'msg'; $(msgEl).textContent = 'Saving…';
+  try { S.ctl = await post('/bot/config', body); renderCtl(); renderBetPanel(); $(msgEl).className = 'msg ok'; $(msgEl).textContent = 'Saved.'; }
+  catch (e) { authFail(e); $(msgEl).className = 'msg err'; $(msgEl).textContent = e.message; }
+}
+
+/* ---------- advanced ---------- */
+async function loadAdvanced() {
+  try {
+    const m = await getJ('/model'), b = m.startBacktest;
+    if (b) {
+      const tech = b.byTechnique.map(([n, a]) => `<tr><td>${esc(n)}</td><td>${(a * 100).toFixed(1)}%</td></tr>`).join('');
+      const conf = b.confidence.map(c => `<tr><td>≥ ${(50 + c.cut * 100).toFixed(0)}%</td><td>${c.n}</td><td>${(c.acc * 100).toFixed(1)}%</td><td>${cents(c.avgPrice)}</td><td>${usd(c.pnlPerBet)}</td></tr>`).join('');
+      $('btStart').innerHTML = `<p>${esc(b.method)}. Coin flip 50%, always DOWN ${pct(b.baseline.alwaysDown)}, Kalshi's price 1 min in ${pct(b.baseline.kalshiMidAtT14)}.</p>
+        <table><tr><th>Signal at the open</th><th>Accuracy</th></tr>${tech}</table>
+        <p>By confidence ($10 at the real ask 1 min in, held to the end, fees in):</p>
+        <table><tr><th>Pick at least</th><th>Rounds</th><th>Right</th><th>Avg price</th><th>Per bet</th></tr>${conf}</table><p>${esc(b.pnl)}</p>`;
+    }
+  } catch (e) { $('btStart').textContent = 'Could not load: ' + e.message; }
+  try {
+    const m = await getJ('/model'), b = m.backtest, a = b.accuracyByMinutesLeft;
+    const rows = [14, 12, 10, 8, 6, 5, 3, 1].map(t => `<tr><td>${t} min left</td><td>${pct(a.distanceModel[t])}</td><td>${pct(a.kalshiMid_568rounds[t])}</td></tr>`).join('');
+    const sweep = (b.lockSweep_chartModel_latestT5 || []).map(s => `<tr><td>${pct(s.th)}</td><td>${(s.acc * 100).toFixed(1)}%</td><td>${pct(s.confidentShare)}</td><td>${(s.confidentAcc * 100).toFixed(1)}%</td><td>${s.avgLockMinLeft} min</td><td>${cents(s.avgPricePaid)}</td></tr>`).join('');
+    const pn = (b.pnlChartLock70 || []).map(x => `<tr><td>${esc(x.filter)}, ${esc(x.exits)}</td><td>${x.bets}</td><td>${(x.acc * 100).toFixed(1)}%</td><td>${cents(x.avgPrice)}</td><td>${usd(x.perBet)}</td></tr>`).join('');
+    $('bt').innerHTML = `<p>${esc(b.method)}.</p><p>Lock rule on chart odds (latest lock 5 min left):</p>
+      <table><tr><th>Lock at</th><th>Right</th><th>Locked confident</th><th>Confident right</th><th>Avg lock</th><th>Avg price</th></tr>${sweep}</table>
+      <p>$10 practice bets at 70% (real Kalshi ask, fees in):</p><table><tr><th>Rule</th><th>Bets</th><th>Right</th><th>Avg price</th><th>Per bet</th></tr>${pn}</table>
+      ${b.priceCapOOS ? `<p>Price cap / edge rules, out of sample (chosen on the first half, tested on the second): ${esc(b.priceCapOOS.verdict)}</p><table><tr><th>Rule</th><th>Bets</th><th>Right</th><th>Avg price</th><th>Per bet</th></tr>${b.priceCapOOS.rows.map(x => `<tr><td>${esc(x.filter)}, ${esc(x.exits)}</td><td>${x.bets}</td><td>${(x.acc * 100).toFixed(1)}%</td><td>${cents(x.avgPrice)}</td><td>${usd(x.perBet)}</td></tr>`).join('')}</table>` : ''}
+      ${b.exit10OOS ? `<p>Selling rules, out of sample (chosen on the first half, tested on the second): ${esc(b.exit10OOS.verdict)}</p><table><tr><th>Selling rule</th><th>Bets</th><th>Right</th><th>Per bet</th><th>Total</th></tr>${b.exit10OOS.rows.map(x => `<tr><td>${esc(x.exits)}</td><td>${x.bets}</td><td>${(x.acc * 100).toFixed(1)}%</td><td>${usd(x.perBet)}</td><td>${usd(x.total)}</td></tr>`).join('')}</table>` : ''}
+      <p>Picking the favored side at a fixed time (coin flip = 50%):</p><table><tr><th>When</th><th>Chart model</th><th>Kalshi price</th></tr>${rows}</table>
+      <p>${esc(b.pnl)}</p>`;
+  } catch (e) { $('bt').textContent = 'Could not load: ' + e.message; }
+  try {
+    const s = await getJ('/paper/summary');
+    $('legacy').innerHTML = '<table><tr><th>Rule</th><th>Bets</th><th>Won</th><th>P&amp;L</th></tr>' + s.rules.map(r => `<tr><td>${esc(r.label)}</td><td>${r.settled}</td><td>${r.wins}</td><td>${usd(r.pnl)}</td></tr>`).join('') + '</table>';
+  } catch {}
+}
+function renderTech() {
+  const v = S.cur && S.cur.v2; if (!v) { $('tech').textContent = S.cur && S.cur.note ? S.cur.note : '—'; return; }
+  $('tech').innerHTML = `<table>
+    <tr><td>Market</td><td>${esc(S.cur.ticker)}</td></tr>
+    <tr><td>Settlement estimate (${esc(v.spotSrc)})</td><td>${usd(v.S)}</td></tr>
+    <tr><td>Kalshi UP bid / ask</td><td>${cents(v.yb)} / ${cents(v.ya)}</td></tr>
+    <tr><td>Bot's UP odds (${v.src === 'market' ? 'from Kalshi price' : 'from the BTC chart'})</td><td>${pct(v.pUp)}</td></tr>
+    <tr><td>Kalshi-price UP odds (not used${v.src === 'market' ? '' : ' unless turned on'})</td><td>${pct(v.pMkt)}</td></tr>
+    ${S.cur.start ? `<tr><td>Start pick UP odds (chart only)</td><td>${(S.cur.start.p_up * 100).toFixed(1)}%</td></tr><tr><td>Start pick inputs</td><td style="white-space:normal">${esc(Object.entries(S.cur.start.feats || {}).map(([k, x]) => k + ' ' + x).join(', '))}</td></tr>` : ''}
+    <tr><td>Last bot check</td><td>${ctTime(Math.max(S.cur.ts || 0, S.cur.polled || 0))}</td></tr></table>`;
+}
+
+/* ---------- boot ---------- */
+function boot() {
+  $('connectLink').href = BOT + '/bot/connect-form';
+  $('unlock').onclick = async () => { localStorage.setItem(PINKEY, $('pin').value.trim()); $('pin').value = ''; $('lockMsg').className = 'msg'; $('lockMsg').textContent = 'Checking…'; await ctlRefresh(); if (S.ctl) $('lockMsg').textContent = ''; };
+  $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('unlock').click(); });
+  $('lockBtn').onclick = () => { localStorage.removeItem(PINKEY); S.ctl = null; showLocked(''); };
+  $('mPaper').onclick = () => { S.mode = 'paper'; renderBetPanel(); };
+  $('mLive').onclick = () => { if (S.ctl && S.ctl.cfg.live) { S.mode = 'live'; renderBetPanel(); } };
+  $('sUp').onclick = () => { S.side = 'yes'; S.sideTouched = true; renderBetPanel(); };
+  $('sDown').onclick = () => { S.side = 'no'; S.sideTouched = true; renderBetPanel(); };
+  ['amt', 'maxp'].forEach(id => $(id).addEventListener('input', () => { if (id === 'maxp') S.maxTouched = true; renderBetPanel(); }));
+  [$('sUp'), $('sDown')].forEach(b => b.addEventListener('click', () => { S.maxTouched = false; renderBetPanel(); }));
+  $('place').onclick = placeBet;
+  $('liveSw').onclick = async () => {
+    const on = !(S.ctl && S.ctl.cfg.live);
+    if (on && !(await confirmDlg('<b>Allow real-money bets?</b><p>Your daily loss limit still applies. You can turn this off any time.</p>'))) return;
+    saveCfg({ live: on }, 'autoMsg');
+  };
+  $('autoSw').onclick = () => saveCfg({ auto: { on: !(S.ctl && S.ctl.cfg.auto.on) } }, 'autoMsg');
+  $('saveAuto').onclick = () => saveCfg({ auto: { stake: +$('autoAmt').value } }, 'autoMsg');
+  $('saveAdv').onclick = () => saveCfg({ pick: { lockTh: +$('aTh').value / 100, latestLock: +$('aLate').value, minEdge: +$('aEdge').value / 100, maxAsk: +$('aMax').value / 100, paperStake: +$('aStake').value }, dailyLoss: +$('aLoss').value }, 'advMsg');
+  $('spOn').onclick = () => saveCfg({ start: { on: !(S.ctl && S.ctl.cfg.start && S.ctl.cfg.start.on !== false) } }, 'spMsg');
+  $('kpSw').onclick = () => saveCfg({ pick: { paper: !(S.ctl && S.ctl.cfg.pick.paper) } }, 'advMsg');
+  $('midSw').onclick = () => saveCfg({ pick: { useMid: !(S.ctl && S.ctl.cfg.pick.useMid) } }, 'advMsg');
+  $('saveStart').onclick = () => saveCfg({ start: { minConf: Math.round((+$('spCut').value - 50) * 10) / 1000, maxPrice: +$('spMax').value / 100, paperStake: +$('spStake').value } }, 'spMsg');
+  document.querySelector('details.adv').addEventListener('toggle', e => { if (e.target.open) { loadAdvanced(); renderTech(); } });
+  document.querySelectorAll('.tfs button').forEach(b => b.onclick = () => setTF(+b.dataset.tf));
+  loadCurrent(); loadRounds(); loadBTC(); loadCandles(); loadHTF(); loadTC(); loadTCStats(); ctlRefresh(true);
+  setInterval(renderTaCountdown, 1000); renderTaCountdown();
+  setInterval(loadHTF, 60000);
+  setInterval(loadTC, 3000);
+  setInterval(loadTCStats, 30000);
+  setInterval(renderTimer, 1000); renderTimer();
+  setInterval(() => { loadCurrent(); if (document.querySelector('details.adv').open) { renderTech(); renderKalshi(); } }, 5000);
+  setInterval(loadBTC, 3000);
+  setInterval(loadOdds, 2000);
+  setInterval(() => { loadCandles(); }, 15000);
+  setInterval(loadRounds, 30000);
+  setInterval(() => ctlRefresh(true), 30000);
+  window.addEventListener('resize', drawChart);
+  setInterval(drawChart, 5000);
+}
+boot();
+</script>
+</body>
+</html>
